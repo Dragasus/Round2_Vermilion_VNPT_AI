@@ -1,0 +1,72 @@
+"""User protections: no implied approval, traceable figures, masked data,
+human approval before the customer sees anything, consent before analysis."""
+from webutil import khach
+import pytest
+
+from wcf.agent import guard
+from wcf.agent.agent import run_task
+from wcf.agent.context import build_context
+from wcf.data import repo
+from wcf.pipeline import run_case
+from wcf.privacy import mask_text
+
+
+@pytest.fixture(scope="module")
+def r9():
+    return run_case("SYN-SME-0040")
+
+
+def test_guard_blocks_implied_approval(r9):
+    ctx = build_context(r9)
+    g = guard.check("Your VND 5.31bn loan has been approved.", ctx)
+    assert not g["ok"] and any("approv" in i for i in g["issues"])
+
+
+def test_guard_blocks_untraceable_figures(r9):
+    from wcf import fmt
+    ctx = build_context(r9)
+    f = r9["forecast"]
+    assert guard.check(f"The need is {fmt.vnd(f['need'])}, actual shortfall {fmt.vnd(f['factual_deficit'])}.", ctx)["ok"]
+    bad = guard.check("The need is VND 7.25bn at a 6.5% rate.", ctx)
+    assert not bad["ok"] and "VND 7.25bn" in bad["issues"][0]
+
+
+def test_guard_blocks_identity_leak(r9):
+    case = repo().case("SYN-SME-0040")
+    g = guard.check(f"To {case.ten_doanh_nghiep}, tax code {case.ma_so_thue_gia_lap}", build_context(r9), case)
+    assert not g["ok"]
+
+
+def test_masking():
+    case = repo().case("SYN-SME-0040")
+    s = mask_text(f"{case.ten_doanh_nghiep} {case.ma_so_thue_gia_lap} TK 880000901", case)
+    assert case.ten_doanh_nghiep not in s and "SYN" in s and "880000901" not in s and "DN-SYN-SME-0040" in s
+
+
+@pytest.mark.parametrize("task", ["rm_brief", "customer_message", "data_review", "credit_memo", "owner_explain", "negotiation"])
+@pytest.mark.parametrize("sme", ["SYN-SME-0040", "SYN-SME-0104", "SYN-SME-0014", "SYN-SME-0130", "SYN-SME-0011"])
+def test_offline_narrator_passes_guard(task, sme):
+    out = run_task(task, run_case(sme), repo().case(sme))
+    assert out["guard"]["ok"], out["guard"]
+    assert "not a credit decision" in out["text"] or task in ("data_review", "negotiation", "credit_memo", "rm_brief")
+
+
+def test_context_contains_no_identity(r9):
+    case = repo().case("SYN-SME-0040")
+    import json
+    s = json.dumps(build_context(r9), ensure_ascii=False)
+    assert case.ten_doanh_nghiep not in s and str(case.ma_so_thue_gia_lap) not in s
+
+
+def test_workflow_consent_and_human_approval(client):
+    c = client
+    assert c.get("/api/cases/SYN-SME-0014/result").status_code == 409          # no consent yet
+    assert c.post("/api/cases/SYN-SME-0014/consent", json={"cic": True, "data_sharing": True}).status_code == 200
+    assert c.get("/api/cases/SYN-SME-0014/result").status_code == 200
+    assert c.get("/api/cases/SYN-SME-0014/customer-view").status_code == 403   # not approved yet
+    assert c.get(khach("SYN-SME-0014")).status_code == 403
+    assert c.post("/api/cases/SYN-SME-0014/review", json={"status": "approved"}).status_code == 200
+    assert c.get("/api/cases/SYN-SME-0014/customer-view").status_code == 200
+    assert "Better not to borrow more now" in c.get(khach("SYN-SME-0014")).get_data(as_text=True)
+    assert c.post("/api/cases/SYN-SME-0014/review", json={"status": "maybe"}).status_code == 422
+    assert c.get("/api/cases/SYN-SME-9999/result").status_code == 404

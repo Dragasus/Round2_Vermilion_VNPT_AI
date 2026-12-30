@@ -1,0 +1,251 @@
+[
+ {
+  "file": "demo_SYN-SME-0040_1.pdf",
+  "type": "invoice",
+  "number": "00083804",
+  "date": "2026-11-25",
+  "due_date": "2027-01-24",
+  "seller": "Cong ty Tan An (SYN)",
+  "seller_tax_code": "SYN113791465",
+  "buyer": "Khách hàng 03 của SYN-SME-0040 (SYN)",
+  "buyer_tax_code": "SYN219201878",
+  "items": [
+   {
+    "name": "Vitamin C 500mg hộp 100 viên",
+    "unit": "đơn vị",
+    "qty": 108,
+    "price": 251000,
+    "amount": 27108000.0
+   },
+   {
+    "name": "Khẩu trang y tế hộp 50 cái",
+    "unit": "đơn vị",
+    "qty": 316,
+    "price": 508987,
+    "amount": 160840000.0
+   },
+   {
+    "name": "Siro ho chai 100ml",
+    "unit": "đơn vị",
+    "qty": 6,
+    "price": 35402333,
+    "amount": 212414000.0
+   }
+  ],
+  "subtotal": 400362000.0,
+  "vat_rate": 0.1,
+  "vat": 40036200,
+  "total": 440398200.0,
+  "source_invoice_id": "SYN-INV-0040-0027"
+ },
+ {
+  "file": "demo_SYN-SME-0040_2.pdf",
+  "type": "invoice",
+  "number": "00012586",
+  "date": "2026-11-01",
+  "due_date": "2026-12-31",
+  "seller": "Cong ty Tan An (SYN)",
+  "seller_tax_code": "SYN113791465",
+  "buyer": "Khách hàng 03 của SYN-SME-0040 (SYN)",
+  "buyer_tax_code": "SYN919022580",
+  "items": [
+   {
+    "name": "Khẩu trang y tế hộp 50 cái",
+    "unit": "đơn vị",
+    "qty": 353,
+    "price": 505229,
+    "amount": 178346000.0
+   },
+   {
+    "name": "Vitamin C 500mg hộp 100 viên",
+    "unit": "đơn vị",
+    "qty": 209,
+    "price": 266507,
+    "amount": 55700000.0
+   },
+   {
+    "name": "Siro ho chai 100ml",
+    "unit": "đơn vị",
+    "qty": 341,
+    "price": 407449,
+    "amount": 138940000.0
+   }
+  ],
+  "subtotal": 372986000.0,
+  "vat_rate": 0.08,
+  "vat": 29838880,
+  "total": 402824880.0,
+  "source_invoice_id": "SYN-INV-0040-0025"
+ },
+ {
+  "file": "demo_SYN-SME-0104_1.pdf",
+  "type": "invoice",
+  "number": "00069071",
+  "date": "2026-10-24",
+  "due_date": "2026-12-08",
+  "seller": "Cong ty Trung Thanh (SYN)",
+  "seller_tax_code": "SYN626931352",
+  "buyer": "Khách hàng 01 của SYN-SME-0104 (SYN)",
+  "buyer_tax_code": "SYN300791345",
+  "items": [
+   {
+    "name": "Nước giải khát thùng 24 lon",
+    "unit": "đơn vị",
+    "qty": 277,
+    "price": 142440,
+    "amount": 39456000.0
+   },
+   {
+    "name": "Dầu ăn chai 1L",
+    "unit": "đơn vị",
+    "qty": 387,
+    "price": 524207,
+    "amount": 202868000.0
+   },
+   {
+    "name": "Bánh quy hộp 400g",
+    "unit": "đơn vị",
+    "qty": 116,
+    "price": 2187707,
+    "amount": 253774000.0
+   },
+   {
+    "name": "Mì gói thùng 30 gói",
+    "unit": "đơn vị",
+    "qty": 51,
+    "price": 1211863,
+    "amount": 61805000.0
+   }
+  ],
+  "subtotal": 557903000.0,
+  "vat_rate": 0.08,
+  "vat": 44632240,
+  "total": 602535240.0,
+  "source_invoice_id": "SYN-INV-0104-0007"
+ },
+ {
+  "file": "demo_SYN-SME-0104_2.pdf",
+  "type": "invoice",
+  "number": "00055221",
+  "date": "2026-12-04",
+  "due_date": "2027-01-18",
+  "seller": "Cong ty Trung Thanh (SYN)",
+  "seller_tax_code": "SYN626931352",
+  "buyer": "Khách hàng 01 của SYN-SME-0104 (SYN)",
+  "buyer_tax_code": "SYN159853371",
+  "items": [
+   {
+    "name": "Dầu ăn chai 1L",
+    "unit": "đơn vị",
+    "qty": 101,
+    "price": 4963911,
+    "amount": 501355000.0
+   }
+  ],
+  "subtotal": 501355000.0,
+  "vat_rate": 0.1,
+  "vat": 50135500,
+  "total": 551490500.0,
+  "source_invoice_id": "SYN-INV-0104-0008"
+ },
+ {
+  "file": "demo_SYN-SME-0014_1.pdf",
+  "type": "invoice",
+  "number": "00013810",
+  "date": "2026-11-25",
+  "due_date": "2026-12-15",
+  "seller": "Cong ty Sao Thien (SYN)",
+  "seller_tax_code": "SYN979167553",
+  "buyer": "Khách hàng 07 của SYN-SME-0014 (SYN)",
+  "buyer_tax_code": "SYN962621487",
+  "items": [
+   {
+    "name": "Loa bluetooth",
+    "unit": "đơn vị",
+    "qty": 131,
+    "price": 447153,
+    "amount": 58577000.0
+   }
+  ],
+  "subtotal": 58577000.0,
+  "vat_rate": 0.1,
+  "vat": 5857700,
+  "total": 64434700.0,
+  "source_invoice_id": "SYN-INV-0014-0060"
+ },
+ {
+  "file": "demo_SYN-SME-0014_2.pdf",
+  "type": "invoice",
+  "number": "00048310",
+  "date": "2026-11-19",
+  "due_date": "2026-12-09",
+  "seller": "Cong ty Sao Thien (SYN)",
+  "seller_tax_code": "SYN979167553",
+  "buyer": "Khách hàng 07 của SYN-SME-0014 (SYN)",
+  "buyer_tax_code": "SYN696164098",
+  "items": [
+   {
+    "name": "Sạc dự phòng 20.000mAh",
+    "unit": "đơn vị",
+    "qty": 324,
+    "price": 175985,
+    "amount": 57019000.0
+   }
+  ],
+  "subtotal": 57019000.0,
+  "vat_rate": 0.08,
+  "vat": 4561520,
+  "total": 61580520.0,
+  "source_invoice_id": "SYN-INV-0014-0061"
+ },
+ {
+  "file": "demo_SYN-SME-0036_1.pdf",
+  "type": "invoice",
+  "number": "00096823",
+  "date": "2026-12-12",
+  "due_date": "2027-01-11",
+  "seller": "Cong ty Bao Viet (SYN)",
+  "seller_tax_code": "SYN327146096",
+  "buyer": "Khách hàng 11 của SYN-SME-0036 (SYN)",
+  "buyer_tax_code": "SYN596410660",
+  "items": [
+   {
+    "name": "Hạt điều rang muối thùng",
+    "unit": "đơn vị",
+    "qty": 300,
+    "price": 399213,
+    "amount": 119764000.0
+   }
+  ],
+  "subtotal": 119764000.0,
+  "vat_rate": 0.1,
+  "vat": 11976400,
+  "total": 131740400.0,
+  "source_invoice_id": "SYN-INV-0036-0097"
+ },
+ {
+  "file": "demo_SYN-SME-0036_2.pdf",
+  "type": "invoice",
+  "number": "00037792",
+  "date": "2026-11-04",
+  "due_date": "2026-12-04",
+  "seller": "Cong ty Bao Viet (SYN)",
+  "seller_tax_code": "SYN327146096",
+  "buyer": "Khách hàng 04 của SYN-SME-0036 (SYN)",
+  "buyer_tax_code": "SYN810177845",
+  "items": [
+   {
+    "name": "Hạt điều rang muối thùng",
+    "unit": "đơn vị",
+    "qty": 311,
+    "price": 348457,
+    "amount": 108370000.0
+   }
+  ],
+  "subtotal": 108370000.0,
+  "vat_rate": 0.1,
+  "vat": 10837000,
+  "total": 119207000.0,
+  "source_invoice_id": "SYN-INV-0036-0034"
+ }
+]

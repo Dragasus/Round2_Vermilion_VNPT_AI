@@ -1,0 +1,23 @@
+# secrets: never commit
+.env
+.env.*
+!.env.example
+**/runtime/
+*.key
+
+# generated: python backend/scripts/setup_data.py rebuilds them
+backend/data/
+backend/reports/
+outputs/
+
+# BTC sample files are real company documents: keep them out of git
+samples/
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+.idea/
+.vscode/

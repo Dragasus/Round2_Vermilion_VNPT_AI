@@ -1,0 +1,68 @@
+# Render Blueprint: two web services from one repository.
+#   vermilion-api  backend/   engine + JSON API + VNPT AI calls. Builds the SynthSME data at deploy time.
+#   vermilion-web  frontend/  the RM's pages. Holds no data; calls vermilion-api over HTTPS.
+# Render: New > Blueprint > pick this repository. Then set the VNPT keys on vermilion-api (Environment tab).
+services:
+  - type: web
+    name: vermilion-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt && python scripts/setup_data.py
+    startCommand: gunicorn api.app:app --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: BACKEND_SERVICE_TOKEN      # shared with vermilion-web; only the frontend may call the API
+        generateValue: true
+      - key: WCF_VAULT_KEY              # encrypts the token table of masked personal data
+        generateValue: true
+      - key: WCF_LLM_PROVIDER           # smartbot | offline (template narrator, no AI call)
+        value: smartbot
+      - key: VNPT_MODE                  # live | mock (canned answers labelled MOCK, for rehearsals only)
+        value: live
+      - key: VNPT_ACCESS_TOKEN          # shared VNPT keys; per-service keys (EKYC_*, SMARTREADER_*...) override them
+        sync: false
+      - key: VNPT_TOKEN_ID
+        sync: false
+      - key: VNPT_TOKEN_KEY
+        sync: false
+      - key: SMARTBOT_BOT_ID
+        sync: false
+      - key: SMARTBOT_ACCESS_TOKEN
+        sync: false
+      - key: SMARTBOT_TOKEN_ID
+        sync: false
+      - key: SMARTBOT_TOKEN_KEY
+        sync: false
+
+  - type: web
+    name: vermilion-web
+    runtime: python
+    rootDir: frontend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn web.app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 120
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: BACKEND_URL                # https://vermilion-api.onrender.com (Render fills in the host)
+        fromService:
+          type: web
+          name: vermilion-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: BACKEND_SERVICE_TOKEN
+        fromService:
+          type: web
+          name: vermilion-api
+          envVarKey: BACKEND_SERVICE_TOKEN
+      - key: WCF_SECRET_KEY             # signs the RM cookie and form tokens
+        generateValue: true
+      - key: WCF_COOKIE_SECURE
+        value: "1"
+      - key: WCF_ACCESS_CODE            # optional: a shared code the judges type once per browser
+        sync: false

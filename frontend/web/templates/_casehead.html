@@ -1,0 +1,27 @@
+{# The case header every case screen shares, in one row: who, the advisory scope and the data cut-off date, then four tabs.
+   Where the case stands lives in the bottom bar only; consent is a precondition (no case page renders without it) and is
+   logged in the review flow; the "advice, not a credit decision" line sits on the advisory memo and in the footer. The full figures (revenue, margin, debt, CIC) live in the Customer data tab.
+   Needs r, v, facts, st, options, case, stage, sme_id, tab. #}
+{% set an = r.analysis %}{% set pr = an.profile %}{% set fin = an.financing %}{% set pos = r.forecast %}
+{% set stg = stage %}
+{% set cic_bad = fin.cic >= 3 %}{% set cic_warn = fin.cic == 2 or fin.qua_han %}
+
+<header class="wb-case">
+  <div class="wb-bar">
+    <div class="wb-id">
+      <h1>{{ r.case_alias }}</h1>
+      <p>{{ pr.nganh }} · {{ pr.tinh_thanh }} · CIC group {{ fin.cic }}{% if fin.qua_han %}, has overdue debt{% endif %} · Code {{ sme_id }}{% if case.case_id != sme_id %}, case {{ case.case_id }}{% endif %}</p>
+    </div>
+    <p class="wb-tags">
+      <span class="scope s-{{ r.scope }}" title="{{ 'Neutral advice: compares the market list, including one Bank A product (section 5.1)' if r.scope == 'thi_truong' else 'Advises on Bank A products only (section 5.1)' }}">{{ 'Scope: market' if r.scope == 'thi_truong' else 'Scope: Bank A only' }}</span>
+      <span class="asof" title="All deadlines and days left are counted as if today were the data cut-off date">Data as of {{ r.as_of|d }}</span>
+    </p>
+  </div>
+  {% set base = '' if tab == 'rm' else url_for('case_page', sme_id=sme_id) %}
+  <div class="wb-tabs"><nav class="wb-nav" aria-label="Case sections">
+    <a href="{{ base }}#overview"{% if tab == 'rm' %} class="on" aria-current="true"{% endif %}>Overview</a>
+    <a href="{{ base }}#financing">Financing options</a>
+    <a href="{{ url_for('customer_profile', sme_id=sme_id) }}"{% if tab == 'profile' %} aria-current="page"{% endif %}>Profile &amp; data</a>
+    <a href="{{ base }}#advisory"{% if tab == 'audit' %} aria-current="page"{% endif %}>Advice &amp; review</a>
+  </nav></div>
+</header>

@@ -1,0 +1,10 @@
+# VERMILION backend: engine, JSON API, VNPT AI clients
+pandas>=2.1
+numpy>=1.26
+flask>=3.0
+requests>=2.31
+httpx>=0.27          # VNPT AI clients (vnpt_ai/)
+python-dotenv>=1.0
+cryptography>=42     # encrypted token table for personal data (wcf/pii.py)
+reportlab>=4.0       # sample invoice PDFs for the SmartReader demo (scripts/synthsme/documents.py)
+gunicorn>=22

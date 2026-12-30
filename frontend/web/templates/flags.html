@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Flagged cases{% endblock %}
+{% block body %}
+<header class="wb-page"><h1>Flagged cases</h1>
+<p>{{ f.open }} cases waiting. A flag closes when an RM makes a new decision on the case.{% if f.total %} <a href="{{ url_for('flags_csv') }}">Download CSV</a>{% endif %}</p></header>
+<section class="pn fbk" id="feedback"><header><h2>RM feedback by week</h2>
+  <span class="meta">Counted from the reasons RMs select; free-text notes are not used. <a href="{{ url_for('feedback_csv', mau=mau) }}">Download CSV</a></span></header>
+  {% if fb.synthetic %}<p class="fbk-mau"><b>Includes {{ fb.synthetic }} sample decisions (synthetic data)</b>, for illustration until there are enough real ones. <a href="{{ url_for('flags_page', mau='0') }}#feedback">Real decisions only</a></p>
+  {% elif seed_file and mau == '0' %}<p class="fbk-mau">Showing real decisions. <a href="{{ url_for('flags_page') }}#feedback">Include sample data</a></p>{% endif %}
+  {% if fb.total %}
+  <div class="fbk-tiles">
+    <div><span class="n">{{ fb.total }}</span><b>decisions</b></div>
+    <div class="ok"><span class="n">{{ (fb.kept_share * 100)|round|int }}%</span><b>kept the recommendation</b><small>{{ fb.kept }} cases</small></div>
+    <div class="adj"><span class="n">{{ fb.adjusted }}</span><b>approved with changes</b></div>
+    <div class="flg"><span class="n">{{ fb.flagged }}</span><b>flagged</b></div>
+  </div>
+  <div class="scroll"><table class="dt cards-sm fbk-weeks"><thead><tr><th>Week</th><th class="r">Decisions</th><th>Kept recommendation</th><th class="r">Adjusted</th><th class="r">Flagged</th><th>Top adjustment reason</th><th>Top flag reason</th></tr></thead><tbody>
+  {% for w in fb.weeks %}<tr><td data-l="Week" class="nw">{{ w.start|d }} – {{ w.end|d }}{% if w.synthetic == w.decisions %} <span class="pill mau">sample</span>{% elif w.synthetic %} <span class="pill mau">{{ w.synthetic }} sample</span>{% endif %}</td>
+    <td data-l="Decisions" class="r num">{{ w.decisions }}</td>
+    <td data-l="Kept"><div class="fbk-bar"><i style="width:{{ (w.kept_share * 100)|round(1) }}%"></i></div><b class="num">{{ (w.kept_share * 100)|round|int }}%</b> <span class="muted">({{ w.kept }})</span></td>
+    <td data-l="Adjusted" class="r num">{{ w.adjusted }}</td><td data-l="Flagged" class="r num">{{ w.flagged }}</td>
+    <td data-l="Adjusted because">{% if w.top_adjust %}{{ w.top_adjust.label.split(' (')[0] }} <span class="muted">({{ w.top_adjust.count }})</span>{% else %}–{% endif %}</td>
+    <td data-l="Flagged because">{% if w.top_flag %}{{ w.top_flag.label }} <span class="muted">({{ w.top_flag.count }})</span>{% else %}–{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="fbk-cols">
+    <div><h3>Why RMs adjust</h3>{% if fb.adjust_reasons %}<ul class="fbk-list">{% for x in fb.adjust_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+    <div><h3>Why RMs flag</h3>{% if fb.flag_reasons %}<ul class="fbk-list">{% for x in fb.flag_reasons %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+    <div><h3>Recommendations changed most often</h3>{% if fb.most_changed %}<ul class="fbk-list">{% for x in fb.most_changed %}<li><span>{{ x.label }}</span><b class="num">{{ x.count }}</b></li>{% endfor %}</ul><p class="muted">If RMs keep adjusting or flagging the same recommendation, the policy owner should review the rule behind it. The system never changes its own rules.</p>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+  </div>
+  {% else %}<p class="muted">No decisions yet. Every approval or flag will be counted here.</p>{% endif %}
+</section>
+{% if f.summary %}<div class="radar">{% for s in f.summary %}<a class="rg g-goi_ngay {{ 'on' if reason==s.code }}" href="{{ url_for('flags_page', reason=none if reason==s.code else s.code) }}"><span class="n">{{ s.count }}</span><b>{{ s.label }}</b></a>{% endfor %}</div>{% endif %}
+<form class="search" method="get">
+  <select name="reason" aria-label="Reason"><option value="">All reasons</option>{% for x in options.reasons %}<option value="{{ x.code }}" {% if reason==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
+  <select name="next_step" aria-label="Next step"><option value="">All next steps</option>{% for x in options.next_steps %}<option value="{{ x.code }}" {% if next_step==x.code %}selected{% endif %}>{{ x.label }}</option>{% endfor %}</select>
+  <select name="state" aria-label="Status"><option value="">All statuses</option><option value="open" {% if state=='open' %}selected{% endif %}>Pending</option><option value="closed" {% if state=='closed' %}selected{% endif %}>Closed</option></select>
+  <button>Filter</button></form>
+<section class="pn"><header><h2>List <span class="cnt2">{{ f.rows|length }}</span></h2><span class="meta">Click a case code to reopen it and decide</span></header><div class="scroll"><table class="dt cards-sm"><thead><tr><th>Case</th><th>Reason</th><th>Next step</th><th>Note</th><th>Recommendation when flagged</th><th>Status</th></tr></thead><tbody>
+{% for r in f.rows %}<tr><td data-l="Case"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}#review">{{ r.alias }}</a><br><span class="muted">{{ r.ts|ts }}</span></td><td data-l="Reason">{{ r.reason_label }}</td><td data-l="Next">{{ r.next_label }}</td><td data-l="Note">{{ r.note or '–' }}</td>
+  <td data-l="Recommendation">{{ r.snapshot.label }}{% if r.snapshot.product %}<br><span class="muted">{{ r.snapshot.product }}</span>{% endif %}</td><td data-l="Status"><span class="pill {{ 'g-goi_ngay' if r.open }}">{{ 'Pending' if r.open else 'Closed' }}</span></td></tr>
+{% else %}<tr><td colspan="6" class="muted" data-l="Outcome">No cases yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

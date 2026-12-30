@@ -1,0 +1,195 @@
+{
+  "_comment": "Product-group specific documents (assumption based on Circular 39/2016/TT-NHNN credit file contents and common practice). The dataset only lists general documents in credit_file_items. 'fetch' = the bank can retrieve it itself (statements, e-invoices, CIC) so the customer does not need to bring it.",
+  "general_enterprise": [
+    {
+      "code": "dk_kd",
+      "name": "Business registration certificate",
+      "fetch": false
+    },
+    {
+      "code": "uy_quyen_cic",
+      "name": "Authorisation to check CIC",
+      "fetch": false
+    },
+    {
+      "code": "to_khai_thue",
+      "name": "Tax returns, last 12 months",
+      "fetch": true
+    },
+    {
+      "code": "sao_ke",
+      "name": "Current account statements, 12 months",
+      "fetch": true
+    },
+    {
+      "code": "bctc",
+      "name": "Latest annual financial statements and interim figures",
+      "fetch": false
+    }
+  ],
+  "general_household": [
+    {
+      "code": "dk_hkd",
+      "name": "Household business registration certificate",
+      "fetch": false
+    },
+    {
+      "code": "uy_quyen_cic",
+      "name": "Authorisation to check CIC",
+      "fetch": false
+    },
+    {
+      "code": "to_khai_thue",
+      "name": "Tax returns, last 12 months",
+      "fetch": true
+    },
+    {
+      "code": "sao_ke",
+      "name": "Current account statements, 12 months",
+      "fetch": true
+    }
+  ],
+  "by_group": {
+    "han_muc_san_co": [
+      {
+        "code": "de_nghi_rut_von",
+        "name": "Drawdown request with proof of use (supplier invoice or contract)",
+        "fetch": false
+      }
+    ],
+    "thau_chi": [
+      {
+        "code": "phuong_an_sd_von",
+        "name": "Short-term use-of-funds plan",
+        "fetch": false
+      },
+      {
+        "code": "hddt",
+        "name": "Sales e-invoices, last 6-12 months",
+        "fetch": true
+      }
+    ],
+    "vay_von_luu_dong": [
+      {
+        "code": "phuong_an_kd",
+        "name": "Business plan and cash-flow plan",
+        "fetch": false
+      },
+      {
+        "code": "bao_cao_ton_kho",
+        "name": "Inventory report / collateral documents",
+        "fetch": false
+      }
+    ],
+    "bao_thanh_toan": [
+      {
+        "code": "hop_dong_mua_ban",
+        "name": "Sales contract with the buyer",
+        "fetch": false
+      },
+      {
+        "code": "hoa_don_phai_thu",
+        "name": "Invoices for the receivable",
+        "fetch": true
+      },
+      {
+        "code": "xac_nhan_cong_no",
+        "name": "Buyer's confirmation of the receivable / consent to assignment",
+        "fetch": false
+      }
+    ],
+    "tai_tro_don_hang": [
+      {
+        "code": "hop_dong_don_hang",
+        "name": "Signed contract or purchase order",
+        "fetch": false
+      },
+      {
+        "code": "du_toan_chi_phi",
+        "name": "Cost estimate for the order",
+        "fetch": false
+      }
+    ],
+    "tai_tro_chuoi": [
+      {
+        "code": "xac_nhan_anchor",
+        "name": "Anchor buyer's confirmation of supply chain programme membership",
+        "fetch": false
+      },
+      {
+        "code": "hoa_don_phai_thu",
+        "name": "Invoices to the anchor buyer",
+        "fetch": true
+      }
+    ],
+    "xuat_khau": [
+      {
+        "code": "bo_chung_tu_xuat",
+        "name": "Export documents (bill of lading, commercial invoice, L/C if any)",
+        "fetch": false
+      }
+    ],
+    "nong_nghiep": [
+      {
+        "code": "phuong_an_vu_mua",
+        "name": "Crop season production plan",
+        "fetch": false
+      },
+      {
+        "code": "giay_to_dat",
+        "name": "Agricultural land use right certificate",
+        "fetch": false
+      }
+    ],
+    "tmdt": [
+      {
+        "code": "bao_cao_san",
+        "name": "Marketplace report of revenue pending settlement",
+        "fetch": false
+      }
+    ],
+    "fintech": [
+      {
+        "code": "dong_y_du_lieu",
+        "name": "Consent to share transaction data with the lender",
+        "fetch": false
+      }
+    ]
+  },
+  "rationale": "Separating what the bank can fetch (statements, e-invoices, CIC, tax filings) from what the customer must supply cuts the back-and-forth.",
+  "by_product": {
+    "P-A-HKD": [
+      {
+        "code": "phuong_an_kd_hkd",
+        "name": "Household business plan and funding need",
+        "fetch": false
+      },
+      {
+        "code": "to_khai_doanh_thu",
+        "name": "Tax returns on actual revenue / e-invoices (instead of financial statements)",
+        "fetch": true
+      }
+    ],
+    "P-A-REV": [
+      {
+        "code": "phuong_an_kd",
+        "name": "Business plan and cash-flow plan",
+        "fetch": false
+      }
+    ],
+    "P-C-OD": [
+      {
+        "code": "phuong_an_sd_von",
+        "name": "Short-term use-of-funds plan",
+        "fetch": false
+      }
+    ],
+    "P-D-FAST": [
+      {
+        "code": "dong_y_du_lieu",
+        "name": "Consent to share transaction data with the lender",
+        "fetch": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}RM sign-in{% endblock %}
+{% block bodyclass %}{% endblock %}
+{% block header %}<header class="top"><div class="strip hbar"><div class="wrap">{{ brand(false, "Working capital advice") }}</div></div></header>{% endblock %}
+{% block buddy %}{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>RM sign-in</h1>
+  <p>Enter your unit’s access code. This browser will be given an RM code; every decision and log entry is recorded under it.</p>
+  {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('login') }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="code">Access code</label>
+    <input id="code" name="code" type="password" autocomplete="current-password" required autofocus>
+    <button class="primary">Sign in</button>
+  </form>
+  <p class="muted">Demo version. The real system uses the bank’s single sign-on (SSO).</p>
+</section>
+{% endblock %}
+{% block foot %}VERMILION SynthSME synthetic data{% endblock %}

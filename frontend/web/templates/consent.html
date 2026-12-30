@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Data consent, {{ alias(sme_id) }}{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>Has customer {{ alias(sme_id) }} consented?</h1>
+  {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  {% set ek = (st or {}).ekyc %}{% set on = vnpt.services.ekyc %}
+  <section class="blk ekyc" id="ekyc" aria-label="Owner identity check">
+    <h2>1. Check the owner’s identity <span class="tag">VNPT eKYC</span>{% if vnpt.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}</h2>
+    {% if ek %}
+      <p class="{{ 'ok' if ek.passed else 'err' }}" role="status"><b>{{ 'Identity confirmed' if ek.passed else 'Identity not confirmed' }}</b>{% if ek.mode == 'mock' %} (mock answer, not a real VNPT check){% endif %}:
+        {{ ek.name or 'name not read' }}, ID {{ ek.id or '—' }}{% if ek.card %}, {{ ek.card }}{% endif %}.</p>
+      <ul class="checks">
+        <li class="{{ 'ok' if ek.card_is_real else 'err' }}">{{ 'Real card' if ek.card_is_real else 'Card may be a photo, a copy or altered' }}</li>
+        <li class="{{ 'ok' if ek.face_is_live else 'err' }}">{{ 'Live person in the selfie' if ek.face_is_live else 'Selfie may not be a live person' }}</li>
+        <li class="{{ 'ok' if ek.face_match else 'err' }}">{{ 'Selfie matches the card photo' if ek.face_match else 'Selfie does not match the card photo' }}{% if ek.face_prob %} (score {{ ek.face_prob }}){% endif %}</li>
+      </ul>
+      <p class="muted">Checked by {{ rm_name(ek.by) }} at {{ ek.ts|ts }}. Compare the name with the business registration. The photos were not stored; only this masked summary is kept.</p>
+    {% endif %}
+    {% if ekyc_error %}<p class="err" role="alert">{{ ekyc_error }}</p>{% endif %}
+    {% if on %}
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('vnpt_ekyc', sme_id=sme_id) }}">{{ csrf_field() }}
+      <div class="files">
+        <label>Front of ID card<input type="file" name="front" accept="image/*" required></label>
+        <label>Back of ID card<input type="file" name="back" accept="image/*" required></label>
+        <label>Selfie of the owner<input type="file" name="selfie" accept="image/*" capture="user" required></label>
+      </div>
+      <button>{{ 'Check again' if ek else 'Check identity' }}</button>
+      <p class="muted">Optional. Photos go to VNPT eKYC only for this check and are not kept.</p>
+    </form>
+    {% else %}<p class="muted">eKYC is not configured on this server (no VNPT keys). Consent can still be recorded.</p>{% endif %}
+  </section>
+  <h2>2. Record the customer’s consent</h2>
+  <p>Tick both boxes once the customer has agreed that the bank may:</p>
+  <form method="post" action="{{ url_for('consent', sme_id=sme_id) }}">{{ csrf_field() }}
+    <label class="chk"><input type="checkbox" name="cic"> Check CIC: debt group, debt elsewhere, overdue debt.</label>
+    <label class="chk"><input type="checkbox" name="data"> Use bank statements, invoices, receivables, payables and monthly reports to forecast cash flow. Names and ID numbers are masked before anything is sent to the AI.</label>
+    <p class="muted">This is test data, so consent is assumed. The log records who ticked the boxes and when.</p>
+    <button class="primary">Record consent and view analysis</button>
+  </form>
+</section>
+{% endblock %}

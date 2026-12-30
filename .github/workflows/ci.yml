@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            frontend/requirements.txt
+            requirements-dev.txt
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: Build the SynthSME data and engine tables
+        working-directory: backend
+        run: python scripts/setup_data.py
+      - name: Tests (frontend + backend, end to end)
+        run: python -m pytest
+      - name: Frontend starts without the engine
+        working-directory: frontend
+        run: |
+          python - <<'PY'
+          import os, sys
+          os.environ["BACKEND_URL"] = "http://127.0.0.1:9"  # nothing listens: the page must say so, not crash
+          sys.path.insert(0, ".")
+          from web.app import app
+          c = app.test_client()
+          assert c.get("/healthz").status_code == 200
+          r = c.get("/")
+          assert r.status_code == 503 and b"not answering" in r.data, r.status_code
+          assert "wcf" not in sys.modules, "the frontend imported the engine"
+          print("frontend ok without the engine")
+          PY
+      - name: No secrets in the repository
+        run: |
+          ! git grep -nIE "(Bearer [A-Za-z0-9._-]{20,}|sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{20,})" -- . ':!*.md'
