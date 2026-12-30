@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from flask import Flask, Response, abort, g, redirect, render_template, request, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from markupsafe import Markup
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import charts, present, wire
 from .client import BackendDown, from_env
@@ -26,6 +27,12 @@ from .client import BackendDown, from_env
 app = Flask(__name__)
 app.secret_key = os.environ.get("WCF_SECRET_KEY") or secrets.token_urlsafe(32)  # set it in production, or cookies reset on restart
 app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
+FOUR_PHOTOS = {"intake_step": 42 * 1024 * 1024, "vnpt_ekyc": 42 * 1024 * 1024}  # the identity step sends four files of up to 10 MB each
+HTTPS = os.environ.get("WCF_COOKIE_SECURE") == "1"
+if HTTPS:  # behind one proxy that ends TLS (Render): links sent to customers must say https, and the sign-in delay counts the real visitor
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+    if not os.environ.get("WCF_ACCESS_CODE"):
+        app.logger.warning("WCF_ACCESS_CODE is not set: anyone with the address enters as an RM")
 _signer = URLSafeTimedSerializer(app.secret_key, salt="wcf-rm")
 COOKIE_DAYS = 30
 RM_CODE = re.compile(r"^RM\d{3,6}$")
@@ -106,6 +113,8 @@ PUBLIC = (None, "static", "customer_public", "intake_page", "intake_step", "owne
 @app.before_request
 def _who():
     """Who acts: the RM in the signed cookie, never a name sent in the request body."""
+    if request.endpoint in FOUR_PHOTOS:
+        request.max_content_length = FOUR_PHOTOS[request.endpoint]
     rm, age = _cookie_rm(request.cookies.get("rm"))
     if rm and age > 86400 and request.method == "GET" and not request.path.startswith("/api/"):
         g.new_cookie = rm_cookie(rm)  # renewed once a day: 30 days count from the last use
@@ -277,6 +286,8 @@ def _remember(resp):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")  # the customer link carries a secret token
+    if HTTPS:
+        resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     if request.endpoint not in ("static",):
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp

@@ -197,3 +197,59 @@ def test_no_answer_without_an_approved_advice(client, owner):
 
 def test_radar_rows_do_not_need_the_owner(client):
     assert radar.scan()["total"] == 600
+
+
+# ---------------------------------------------------------------- everyday use and safety of the owner's link
+def test_a_file_is_judged_by_its_content_not_its_name(client, owner):
+    url = link(client)
+    agree(owner, url)
+    fake = lambda n: (io.BytesIO(b"<script>alert(1)</script>"), n, "image/png")  # noqa: E731
+    r = owner.post(url + "/xac-thuc", data={"front": fake("front.png"), "back": fake("back.png"), "selfie": fake("selfie.png"), "registration": fake("r.pdf")}, content_type="multipart/form-data")
+    assert r.status_code == 422 and "phải là tệp ảnh" in r.get_data(as_text=True) and not audit.get_state(SME).get("ekyc")
+    r = owner.post(url + "/xac-thuc", data={"front": photo(f"registration_{SME}.pdf"), "back": photo("back.png"), "selfie": photo("selfie.png"), "registration": photo(f"registration_{SME}.pdf")}, content_type="multipart/form-data")
+    assert r.status_code == 422  # a PDF is not a photo of the card
+
+
+def test_four_photos_from_a_phone_fit(client, owner):
+    url = link(client)
+    agree(owner, url)
+    big = lambda n: (io.BytesIO(b"\xff\xd8\xff" + b"0" * (4 * 1024 * 1024)), n, "image/jpeg")  # noqa: E731
+    r = owner.post(url + "/xac-thuc", data={k: big(k + ".jpg") for k in ("front", "back", "selfie", "registration")}, content_type="multipart/form-data")
+    assert r.status_code == 302 and audit.get_state(SME)["ekyc"]["passed"]
+    r = owner.post(url + "/giay-to", data={"kind": "invoice", "file": (io.BytesIO(b"%PDF" + b"0" * (11 * 1024 * 1024)), "x.pdf", "application/pdf")}, content_type="multipart/form-data")
+    assert r.status_code == 422 and "10 MB" in r.get_data(as_text=True)
+
+
+def test_the_owners_error_page_has_no_rm_menu(owner):
+    r = owner.get("/ho-so/" + "x" * 32)
+    html = r.get_data(as_text=True)
+    assert r.status_code == 404 and "hết hạn" in html and 'lang="vi"' in html
+    for word in ('href="/inbox"', 'href="/audit"', "Back to the portfolio", "Ask the AI"):
+        assert word not in html
+    assert "Back to the portfolio" in owner.get("/case/SYN-SME-9999", follow_redirects=True).get_data(as_text=True)
+
+
+def test_started_customers_leave_the_call_list(client):
+    calls = lambda: re.search(r'id="calls">(.*?)id="search"', client.get("/").get_data(as_text=True), re.S).group(1)  # noqa: E731
+    first = re.search(r'href="/case/(SYN-SME-\d+)"', calls()).group(1)
+    client.post(f"/case/{first}/intake", data={})
+    assert first not in calls() and calls().count('name="ids"') == 10
+    html = client.get("/").get_data(as_text=True)
+    assert "Cases in progress" in html and "Waiting for the customer to open the link" in html
+    client.post(f"/api/cases/{first}/consent", json={"cic": True, "data_sharing": True})
+    assert summary.in_progress()[0]["step"].startswith("Read the advice")
+    client.post(f"/api/cases/{first}/review", json={"status": "approved"})
+    assert first not in [x["sme_id"] for x in summary.in_progress()] and first not in calls()
+
+
+def test_behind_https_the_customers_link_is_https():
+    import os
+    import subprocess
+    import sys
+    code = ("import sys; sys.path.insert(0, 'frontend'); from web.app import app\n"
+            "from flask import url_for\n"
+            "@app.get('/_t')\ndef t(): return url_for('intake_page', token='x', _external=True)\n"
+            "import web.app as w; w.PUBLIC += ('t',)\n"
+            "r = app.test_client().get('/_t', headers={'X-Forwarded-Proto': 'https'}); print(r.get_data(as_text=True), r.headers.get('Strict-Transport-Security'))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], env={**os.environ, "WCF_COOKIE_SECURE": "1", "BACKEND_URL": "http://127.0.0.1:9"}, capture_output=True, text=True)
+    assert out.stdout.startswith("https://") and "max-age" in out.stdout and "WCF_ACCESS_CODE is not set" in out.stderr, out.stderr

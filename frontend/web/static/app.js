@@ -575,3 +575,23 @@
     btn.textContent = "Record again"; status.textContent = `Recorded ${secs} s. Press “Transcribe”.`;
   });
 })();
+
+// ---------------------------------------------------------------- everyday help: copy a link, show that an upload is being read
+(() => {
+  document.querySelectorAll("[data-copy]").forEach((b) => {
+    if (!navigator.clipboard) return;
+    b.hidden = false;
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value); b.textContent = "Copied"; } catch (e) { document.getElementById(b.dataset.copy).select(); }
+      setTimeout(() => { b.textContent = "Copy link"; }, 2000);
+    });
+  });
+  document.querySelectorAll('form[enctype="multipart/form-data"]').forEach((f) => f.addEventListener("submit", () => {
+    const b = f.querySelector("button:not([type=button])");
+    if (!b) return;
+    const was = b.textContent;
+    b.setAttribute("aria-busy", "true"); b.textContent = document.documentElement.lang === "vi" ? "Đang đọc tệp…" : "Reading…";
+    setTimeout(() => { b.disabled = true; }, 0);
+    window.addEventListener("pageshow", () => { b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = was; }, { once: true });
+  }));
+})();

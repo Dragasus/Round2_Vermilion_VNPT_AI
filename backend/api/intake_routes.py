@@ -42,6 +42,8 @@ def _vi(e):
         return "Bạn chưa chọn đủ tệp."
     if "MOCK" in s:
         return "Bản giả lập chỉ đọc được các tệp mẫu trong thư mục demo/documents."
+    if "must be a photo" in s:
+        return "Ảnh căn cước và ảnh khuôn mặt phải là tệp ảnh (JPG, PNG, HEIC)."
     if "must be a PDF" in s:
         return "Chỉ nhận tệp PDF hoặc ảnh (JPG, PNG, HEIC)."
     return "Tệp này không có nội dung hệ thống cần. Bạn kiểm tra lại loại giấy tờ đã chọn."

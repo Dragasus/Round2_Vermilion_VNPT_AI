@@ -78,6 +78,15 @@ def _call(cls, method, *args, **kw):
     return asyncio.run(go())
 
 
+def _sniff(data):
+    """What a file really is, from its first bytes. The name and the type the browser sends can say anything."""
+    if data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
+        return "image"
+    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"hevc", b"heim", b"heis", b"mif1", b"msf1", b"heif"):
+        return "image"
+    return "pdf" if b"%PDF" in data[:1024] else None
+
+
 def _file(field, allowed, label):
     f = request.files.get(field)
     if not f or not f.filename:
@@ -85,13 +94,12 @@ def _file(field, allowed, label):
     data = f.read(MAX_FILE + 1)
     if len(data) > MAX_FILE:
         raise ValueError(f"The {label} is larger than 10 MB")
-    ctype = (f.mimetype or "").lower()
     name = os.path.basename(f.filename)[:120]
     if allowed is AUDIO_EXT:
         if not name.lower().endswith(AUDIO_EXT):
             raise ValueError("Upload the voice note as WAV, MP3, M4A, OGG, WEBM, FLAC or AAC")
-    elif ctype not in allowed and not name.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".heic")):
-        raise ValueError(f"The {label} must be a PDF or a photo (JPG, PNG, HEIC)")
+    elif _sniff(data) not in (("image",) if allowed is IMAGE else ("image", "pdf")):
+        raise ValueError(f"The {label} must be a photo (JPG, PNG, HEIC)" if allowed is IMAGE else f"The {label} must be a PDF or a photo (JPG, PNG, HEIC)")
     return name, data
 
 

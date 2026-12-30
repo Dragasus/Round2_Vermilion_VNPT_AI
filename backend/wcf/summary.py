@@ -92,6 +92,26 @@ def kpi(rm=None, month=None):
             "median_hours": round(waits[len(waits) // 2], 1) if waits else None, "timed": len(waits)}
 
 
+def in_progress():
+    """Customers someone is already working on and who have no decision yet, the most recent first."""
+    out = []
+    for sid, s in audit.all_states().items():
+        k, c = s.get("intake") or {}, s.get("consent")
+        if (s.get("review") or {}).get("status") or not (k or c):
+            continue
+        wait = len(s.get("proposals") or [])
+        if k.get("submitted") and not c:
+            step = "File received: check the identity and record the consent"
+        elif c:
+            step = f"Confirm {fmt.count(wait, 'paper')}" if wait else "Read the advice, then approve or flag"
+        else:
+            step = "Customer has started" if k.get("consent") else "Waiting for the customer to open the link"
+        ts = max(x for x in (k.get("ts"), k.get("submitted"), (c or {}).get("ts")) if x)
+        by = k.get("by") or c["by"]
+        out.append({"sme_id": sid, "alias": alias(sid), "step": step, "ts": ts, "by": by, "you": bool(c or k.get("submitted"))})
+    return sorted(out, key=lambda x: (x["you"], x["ts"]), reverse=True)
+
+
 def inbox():
     """What customers have sent and nobody has dealt with yet: files (UC1) and replies (UC4)."""
     files, replies, open_links = [], [], []
@@ -109,4 +129,4 @@ def inbox():
     return {"files": sorted(files, key=old), "replies": sorted(replies, key=old), "links": sorted(open_links, key=old), "waiting": len(files) + len(replies)}
 
 
-__all__ = ["OWNER", "eligible", "inbox", "kpi", "verdict"]
+__all__ = ["OWNER", "eligible", "in_progress", "inbox", "kpi", "verdict"]

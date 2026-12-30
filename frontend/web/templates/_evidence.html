@@ -44,10 +44,10 @@
   {% if ev.facts %}<h4>Confirmed</h4>
   <ul class="facts">{% for f in ev.facts %}<li><span>{{ f.text }}. <small class="muted">From {{ f.source }}.</small></span>
     <form method="post" action="{{ url }}">{{ csrf_field() }}<input type="hidden" name="id" value="{{ f.id }}"><button class="linkish" name="action" value="remove">Remove</button></form></li>{% endfor %}</ul>
-  {% if ev.rows %}<div class="split pchg">
-    {% if ev.chart %}<div>{{ balance_chart(ev.chart, show_buffer=true) }}</div>{% endif %}
+  {% if ev.rows %}<div class="pchg">
     <div class="scroll"><table class="tbl small sens-tbl"><tr><th></th><th>Before the papers</th><th>With them</th></tr>
-      {% for row in ev.rows %}<tr class="{{ 'chg' if row.diff }}"><td>{{ row.label }}</td><td>{{ row.base }}</td><td>{{ row.new }}</td></tr>{% endfor %}</table></div></div>{% endif %}{% endif %}
+      {% for row in ev.rows %}<tr class="{{ 'chg' if row.diff }}"><td>{{ row.label }}</td><td>{{ row.base }}</td><td>{{ row.new }}</td></tr>{% endfor %}</table></div>
+    {% if ev.chart %}<details class="addp"><summary>Compare the balance before and after the papers</summary>{{ balance_chart(ev.chart, show_buffer=true) }}</details>{% endif %}</div>{% endif %}{% endif %}
 
   <details class="addp" {% if ev.wanted and not ev.proposals %}open{% endif %}><summary>Add a paper or a note</summary>
     <div class="addg">

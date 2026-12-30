@@ -64,5 +64,5 @@ services:
         generateValue: true
       - key: WCF_COOKIE_SECURE
         value: "1"
-      - key: WCF_ACCESS_CODE            # optional: a shared code the judges type once per browser
+      - key: WCF_ACCESS_CODE            # REQUIRED on a public address: without it anyone with the link enters as an RM
         sync: false

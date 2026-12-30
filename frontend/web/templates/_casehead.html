@@ -10,7 +10,7 @@
   <div class="wb-bar">
     <div class="wb-id">
       <h1>{{ r.case_alias }}</h1>
-      <p>{{ pr.nganh }} · {{ pr.tinh_thanh }} · CIC group {{ fin.cic }}{% if fin.qua_han %}, has overdue debt{% endif %} · Code {{ sme_id }}{% if case.case_id != sme_id %}, case {{ case.case_id }}{% endif %}</p>
+      <p>{{ pr.nganh }} · {{ pr.tinh_thanh }} · CIC group {{ fin.cic }}{% if fin.qua_han %}, has overdue debt{% endif %}</p>
     </div>
     <p class="wb-tags">
       <span class="scope s-{{ r.scope }}" title="{{ 'Neutral advice: compares the market list, including one Bank A product (section 5.1)' if r.scope == 'thi_truong' else 'Advises on Bank A products only (section 5.1)' }}">{{ 'Scope: market' if r.scope == 'thi_truong' else 'Scope: Bank A only' }}</span>

@@ -1,2 +1,11 @@
 {% extends "base.html" %}
-{% block body %}<section class="panel narrow"><h1>Error {{ code }}</h1><p>{{ msg }}</p>{% if code != 503 %}<p><a href="{{ url_for('index') }}">Back to the portfolio</a></p>{% endif %}</section>{% endblock %}
+{# The owner of a business can land here from a private link: no RM menu, no assistant, and Vietnamese on the submission page. #}
+{% set own = request.endpoint in ('intake_page', 'intake_step', 'customer_public', 'owner_reply') %}{% set vi = request.endpoint in ('intake_page', 'intake_step') %}
+{% block lang %}{{ 'vi' if request.endpoint in ('intake_page', 'intake_step') else 'en' }}{% endblock %}
+{% block title %}{{ 'Không mở được trang' if request.endpoint in ('intake_page', 'intake_step') else 'Error' }}{% endblock %}
+{% block header %}{% if request.endpoint in ('intake_page', 'intake_step', 'customer_public', 'owner_reply') %}<header class="top"><div class="strip hbar"><div class="wrap">{{ brand(false, "Gửi hồ sơ cho ngân hàng" if request.endpoint in ('intake_page', 'intake_step') else "Working capital advice") }}</div></div></header>{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block buddy %}{% if request.endpoint not in ('intake_page', 'intake_step', 'customer_public', 'owner_reply') %}{{ super() }}{% endif %}{% endblock %}
+{% block foot %}{% if request.endpoint in ('intake_page', 'intake_step') %}Dữ liệu giả lập VERMILION SynthSME.{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block body %}{% if own %}<section class="panel narrow"><h1>{{ ('Tệp quá lớn' if code == 413 else 'Không mở được trang này') if vi else 'This page cannot be opened' }}</h1>
+<p>{% if not vi %}Please contact your relationship manager.{% elif code == 413 %}Mỗi tệp tối đa 10 MB. Bạn chụp lại ở độ phân giải thấp hơn rồi gửi lại.{% elif code == 503 %}Hệ thống đang khởi động hoặc tạm dừng. Bạn thử lại sau một phút.{% else %}{{ msg }}{% endif %}</p>
+{% if vi and code != 404 and request.view_args.token %}<p><a class="btn" href="{{ url_for('intake_page', token=request.view_args.token) }}">Quay lại hồ sơ</a></p>{% endif %}</section>{% else %}<section class="panel narrow"><h1>Error {{ code }}</h1><p>{{ msg }}</p>{% if code != 503 %}<p><a href="{{ url_for('index') }}">Back to the portfolio</a></p>{% endif %}</section>{% endif %}{% endblock %}

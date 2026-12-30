@@ -24,6 +24,10 @@
   {{ starts_chart(radar.by_week, names) }}</details>
 </section>
 
+{% if going %}<section class="pn" id="going"><header><h2>Cases in progress</h2><span class="meta">{{ going|length }} without a decision</span></header>
+  <ul class="going">{% for x in going[:6] %}<li><a href="{{ url_for('case_page', sme_id=x.sme_id) }}">{{ x.alias }}</a><span class="{{ 'todo-you' if x.you }}">{{ x.step }}</span><small>{{ rm_name(x.by) }}, {{ x.ts|d }}</small></li>{% endfor %}</ul>
+  {% if going|length > 6 %}<details class="more"><summary>{{ going|length - 6 }} more</summary><ul class="going">{% for x in going[6:] %}<li><a href="{{ url_for('case_page', sme_id=x.sme_id) }}">{{ x.alias }}</a><span class="{{ 'todo-you' if x.you }}">{{ x.step }}</span><small>{{ rm_name(x.by) }}, {{ x.ts|d }}</small></li>{% endfor %}</ul></details>{% endif %}</section>{% endif %}
+
 <section class="pn" id="calls"><header><h2>{{ ('Call these ' ~ [urgent.count, 10]|min ~ ' customers first today' if urgent.count > 1 else 'Call this customer first today') if urgent.count and not group and not show_all else (names[group] ~ ': ' ~ radar.matched ~ ' customers' if group else 'Customers to call') }}</h2>
   <span class="meta">Sorted by earliest shortfall, then largest need</span></header>
   {% set top = radar.rows|map(attribute='need')|max if radar.rows else 1 %}

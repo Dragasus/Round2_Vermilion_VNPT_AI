@@ -99,10 +99,12 @@
 
       <section class="blk nba"><h3>Next steps</h3>
         {% set ex2 = exc[:2] %}{% set na = [1, 3 - ex2|length]|max %}
+        {# a question that only repeats a point above it is not shown twice #}
+        {% set said = ex2|map(attribute='text')|map('string')|map('truncate', 60, true, '', 0)|list %}
         <ol class="nba-list">
           {% for c in ex2 %}<li class="lv-{{ 'high' if c.status=='bad' else 'mid' }}"><b>{{ 'Resolve contradiction' if c.status=='bad' else 'Verify' }}: {{ c.title|lcap }}</b><small>{{ c.text|soft|truncate(110, false, '…', 0) }}</small>
             {% if c.fix %}<form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}" class="qfix">{{ csrf_field() }}<input type="hidden" name="kind" value="{{ c.fix.kind }}"><input type="hidden" name="item" value="{{ c.fix.item }}"><input type="hidden" name="days" value="{{ c.fix.days }}"><button class="linkish">{{ c.fix.label }}</button></form>{% endif %}</li>{% endfor %}
-          {% for a in v.asks[:na] %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}"><b>Ask the customer</b><small>{{ a.text|truncate(110, false, '…', 0) }}</small></li>{% endfor %}
+          {% for a in v.asks[:na] if a.text|string|truncate(60, true, '', 0) not in said %}<li class="lv-{{ 'high' if a.level=='high' else 'mid' }}"><b>Ask the customer</b><small>{{ a.text|truncate(110, false, '…', 0) }}</small></li>{% endfor %}
           {% if rec.lending and miss %}<li class="lv-mid"><b>Add {{ miss|length }} documents</b><small>{{ miss|map(attribute='name')|join('; ')|truncate(110, false, '…', 0) }}</small></li>{% endif %}
           <li class="lv-go"><b><a href="#advisory">Read and approve the advice</a></b><small>{{ stage.label }}{% if block %}; approval blocked by {{ block|length }} data contradictions{% endif %}</small></li>
         </ol>

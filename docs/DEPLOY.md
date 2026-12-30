@@ -17,7 +17,7 @@ Two web services from one GitHub repository, described in `render.yaml`:
    - Save: the service restarts.
 4. Open the `vermilion-web` URL. The first page can take up to a minute on the free plan while both services wake up.
 
-Optional: set `WCF_ACCESS_CODE` on `vermilion-web` so a new browser types a shared code once (give it to the judges with the link).
+5. **Set `WCF_ACCESS_CODE` on `vermilion-web`.** Without it, anyone who has the address enters as an RM and sees every customer. A new browser types the code once; give it to the judges with the link.
 
 ## Settings
 
@@ -26,8 +26,8 @@ Optional: set `WCF_ACCESS_CODE` on `vermilion-web` so a new browser types a shar
 | `BACKEND_URL` | web | from Render | where the backend is; empty = run it in the same process |
 | `BACKEND_SERVICE_TOKEN` | both | generated | only the frontend may call the backend |
 | `WCF_SECRET_KEY` | web | generated | signs the RM cookie and form tokens |
-| `WCF_COOKIE_SECURE` | web | `1` | cookie only over HTTPS |
-| `WCF_ACCESS_CODE` | web | empty | optional shared sign-in code |
+| `WCF_COOKIE_SECURE` | web | `1` | the site is behind HTTPS: secure cookie, HSTS, and `https` in the links sent to customers |
+| `WCF_ACCESS_CODE` | web | empty | shared sign-in code; required on a public address |
 | `WCF_LLM_PROVIDER` | api | `smartbot` | `smartbot` or `offline` (template narrator, no AI call) |
 | `VNPT_MODE` | api | `live` | `mock` = canned answers labelled MOCK, rehearsals only |
 | `WCF_VAULT_KEY` | api | generated | encrypts the token table of masked personal data |

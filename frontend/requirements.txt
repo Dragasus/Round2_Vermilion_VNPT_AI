@@ -1,4 +1,4 @@
 # VERMILION frontend: pages, sign-in, static files. No engine, no data.
-flask>=3.0
+flask>=3.1        # per-request upload limit
 requests>=2.31
 gunicorn>=22

@@ -116,6 +116,8 @@ def _local(url, default="/"):
 @app.before_request
 def _who():
     """Only the frontend may call (service token), and it names the RM; nothing in the body can change who acts."""
+    if request.endpoint in ("intake_step", "vnpt_ekyc"):
+        request.max_content_length = 42 * 1024 * 1024  # four files of up to 10 MB each
     if SERVICE_TOKEN and request.endpoint != "healthz":
         if not hmac.compare_digest(request.headers.get("X-Service-Token", "").encode(), SERVICE_TOKEN.encode()):
             return _err(401, "Unknown caller: this API only answers the VERMILION frontend")
@@ -185,12 +187,17 @@ def index():
     q, scope = a.get("q", "").strip(), a.get("scope", "")
     seg, group, industry, show_all = a.get("seg", ""), a.get("group", ""), a.get("industry", ""), a.get("all") == "1"
     rows = repo().list_cases(scope or None, q or None, limit=60).to_dict("records") if (q or scope) else None
-    found = radar.scan(seg or None, group or None, industry or None, limit=None if show_all else RADAR_LIMIT)
+    plain = not (seg or group or industry or show_all)  # the page an RM opens in the morning
+    found = radar.scan(seg or None, group or None, industry or None, limit=None if show_all or plain else RADAR_LIMIT)
+    going = summary.in_progress()
+    if plain:  # someone is already on these customers: they are listed as work in progress, not as people to call
+        done = {x["sme_id"] for x in going} | {s for s, st in audit.all_states().items() if (st.get("review") or {}).get("status")}
+        found["rows"] = [r for r in found["rows"] if r["sme_id"] not in done][:RADAR_LIMIT]
     bulk = _bulk_results.get(a.get("bulk", ""))
     state = audit.all_states()
     marks = {sid: st["review"] for sid, st in state.items() if (st.get("review") or {}).get("status")}
     vers = {sid: int(st.get("ver") or 0) for sid, st in state.items()}
-    return page_model("index.html", demo=DEMO, rows=rows, q=q, scope=scope, radar=found, seg=seg, group=group, industry=industry,
+    return page_model("index.html", demo=DEMO, rows=rows, q=q, scope=scope, radar=found, seg=seg, group=group, industry=industry, going=going if plain else [],
                            industries=radar.industries(), show_all=show_all, names=GROUP_NAMES,
                            options=rm_review.options(), bulk=bulk, marks=marks, vers=vers, consents={sid for sid, st in state.items() if st.get("consent")},
                            back=request.full_path.split("bulk=")[0].rstrip("?&"))
@@ -591,7 +598,7 @@ def flags_csv():
 EVENTS = {"consent_recorded": "Consent recorded", "agent_call": "AI answer", "constraints_read": "Customer constraints read", "document_read": "Document read", "note_read": "RM note read",
           "intake_created": "Submission link created", "intake_consent": "Owner agreed on the link", "intake_submitted": "Owner sent the file", "owner_replied": "Owner replied",
           "ekyc_checked": "Identity checked", "ekyc_failed": "Identity check failed", "document_failed": "Document not read",
-          "evidence_confirmed": "Evidence confirmed", "evidence_rejected": "Evidence rejected", "scenario_set": "Assumptions changed",
+          "evidence_confirmed": "Evidence confirmed", "evidence_rejected": "Evidence rejected", "scenario_set": "Forecast recalculated",
           "review_reset": "Approval withdrawn: figures changed", "rm_review": "RM decision", "rm_review_blocked": "Approval blocked",
           "rm_draft_saved": "RM edited draft", "rm_draft_cleared": "RM discarded edits", "pii_revealed": "RM viewed real details",
           "bulk_review": "Bulk action", "rm_first_visit": "New RM browser", "rm_review_conflict": "Overwrite blocked"}
@@ -654,6 +661,9 @@ def audit_row(x):
             parts.append("Scenario: " + ", ".join(x for x in (f"buyers pay {stv['delay_days']} days late" if stv.get("delay_days") else "",
                                                               f"receipts down {fmt.pct(stv['revenue_drop'], 0)}" if stv.get("revenue_drop") else "",
                                                               f"safety buffer {fmt.vnd(stv['buffer'])}" if "buffer" in stv else "") if x))
+        n = len(sc.get("facts") or [])
+        if n:
+            parts.append(f"{fmt.count(n, 'confirmed paper')} in the forecast")
         s = "; ".join(parts) or "No assumptions left"
     else:
         s = d.get("text") or d.get("reason") or ""
