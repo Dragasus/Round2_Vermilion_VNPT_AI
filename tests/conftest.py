@@ -14,7 +14,7 @@ os.environ["WCF_LLM_PROVIDER"] = "offline"
 os.environ.pop("WCF_ACCESS_CODE", None)
 os.environ.pop("BACKEND_URL", None)  # the frontend runs the backend in the same process (tests/stack.py)
 os.environ.pop("BACKEND_SERVICE_TOKEN", None)
-os.environ.pop("VNPT_MODE", None)
+os.environ["VNPT_MODE"] = "live"  # not removed: wcf loads backend/.env on import and would put its own value back
 
 
 def pytest_configure(config):
@@ -44,6 +44,22 @@ def agreed(client):
     for sme in ("SYN-SME-0040", "SYN-SME-0104", "SYN-SME-0014", "SYN-SME-0036", "SYN-SME-0130"):
         client.post(f"/api/cases/{sme}/consent", json={"cic": True, "data_sharing": True})
     return client
+
+
+@pytest.fixture
+def market():
+    """run_case under advice_scope "market": each customer's own scope from the data, with every lender's products.
+    The product default is Bank A only (config/parameters.json), so the neutral comparison is tested through this."""
+    import stack as server
+    from wcf.data import repo
+    from wcf.pipeline import run_case
+    r = repo()
+    kept = r.cases["pham_vi_tu_van"].copy()
+    r.cases["pham_vi_tu_van"] = r.t["working_capital_cases"].set_index("sme_id")["pham_vi_tu_van"]
+    server._cached.cache_clear()
+    yield run_case
+    r.cases["pham_vi_tu_van"] = kept
+    server._cached.cache_clear()
 
 
 @pytest.fixture(autouse=True)

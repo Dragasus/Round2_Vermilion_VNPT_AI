@@ -89,14 +89,14 @@ def test_quality_gate():
     q = insight.quality(run_case("SYN-SME-0023"))  # CIC authorisation missing from the file
     assert q["bad"] >= 1 and not q["ok"]
     assert any("D16" in c["codes"] for c in q["checks"])
-    q = insight.quality(run_case("SYN-SME-0004"))
+    q = insight.quality(run_case("SYN-SME-0001"))
     fix = next(c["fix"] for c in q["checks"] if c["fix"])
-    assert fix["item"].startswith("SYN-INV-0004-") and fix["days"] == 120
+    assert fix["item"].startswith("SYN-INV-0001-") and fix["days"] == 120
 
 
 # ---------------------------------------------------------------- decision matrix
-def test_matrix_has_hostbank_noncredit_and_do_nothing():
-    r = run_case("SYN-SME-0008")  # market case with a Bank A product and a non-credit action
+def test_matrix_has_hostbank_noncredit_and_do_nothing(market):
+    r = market("SYN-SME-0008")  # market case with a Bank A product and a non-credit action
     m = view.matrix(r)
     keys = [c["key"] for c in m["cols"]]
     assert keys[0] == r["recommendation"]["plan"]["code"] and any(k.startswith("P-A-") for k in keys) and keys[-1] == "none"
@@ -164,8 +164,8 @@ def test_rm_edit_is_approved_with_its_audit_trail(agreed):
 def test_case_page_shows_the_workspace(agreed):
     html = agreed.get("/case/SYN-SME-0040").get_data(as_text=True)
     for s in ("Next steps", "AI assistant’s view", "Financing options", "Scenario simulation", "Draft advice",
-              "Evidence and reasoning", "Before sending to the customer", "Conditional recommendation", "Scope: market",
-              "not a credit decision", "Bank A option", "Data as of 21/12/2026", "Documents read by AI"):
+              "Evidence and reasoning", "Before sending to the customer", "Conditional recommendation", "Scope: Bank A only",
+              "not a credit decision", "Data as of 21/12/2026", "Papers and notes"):
         assert s in html, s
     for old in ("analyze", "forecast", "evaluate", "recommend", "approve"):  # old deep links land on the tab that holds them
         assert f'id="{old}" class="anchor"' in html, old
@@ -187,8 +187,13 @@ def test_financing_rows_lead_with_the_date_that_pays_on_time():
     assert kinds[-1] == "none" and "nc" in kinds and "part" in kinds
 
 
-def test_cost_is_split_into_interest_and_fee():
-    v = view.build(run_case("SYN-SME-0006"))  # a loan with an arrangement fee
+def test_market_scope_compares_the_bank_a_option(agreed, market):
+    html = agreed.get("/case/SYN-SME-0040").get_data(as_text=True)
+    assert "Scope: market" in html and "Bank A option" in html
+
+
+def test_cost_is_split_into_interest_and_fee(market):
+    v = view.build(market("SYN-SME-0006"))  # a loan with an arrangement fee
     s = v["split"]
     assert abs(s["interest"] + s["fee"] - s["total"]) < 1 and s["fee"] > 0
     assert v["repay_ok"] is False  # repaid by goods not yet sold: the advice is conditional

@@ -4,12 +4,14 @@
 
 **Rules compute, AI explains, humans decide.** Every figure and the decision come from a deterministic, tested engine. The language model (VNPT SmartBot) works only on a masked copy of those results (explain, question, draft), and its output is checked before anyone sees it. The RM approves before anything reaches the customer. VNPT eKYC, SmartReader and SmartVoice bring in what the bank cannot read from its own systems: the owner's identity, paper invoices, and the customer's own words.
 
+The app is split into four use cases (owner sends a file, background calculation, questions and results, answer to the owner): [USE_CASES.md](USE_CASES.md).
+
 ## Two services
 
 ```mermaid
 flowchart LR
   B([RM's browser]) -- HTTPS, signed cookie, form token --> W
-  C([SME owner's browser]) -- /khach/token --> W
+  C([SME owner's browser]) -- "/ho-so/token, /khach/token" --> W
   subgraph W["vermilion-web (frontend/)"]
     direction TB
     WA[web/app.py<br/>sign-in, CSRF, security headers,<br/>forwards every page and form]
@@ -19,7 +21,7 @@ flowchart LR
   subgraph A["vermilion-api (backend/)"]
     direction TB
     AP[api/app.py<br/>JSON only: page models + API]
-    VR[api/vnpt_routes.py<br/>eKYC, SmartReader, SmartVoice]
+    VR[api/vnpt_routes.py, evidence_routes.py<br/>eKYC, SmartReader, SmartVoice]
     E[wcf/ engine<br/>forecast, eligibility, ranking,<br/>decision, guard, audit]
     M[wcf/cashflow_model.py<br/>26-week forecast]
     D[(SynthSME tables<br/>built at deploy)]
@@ -68,17 +70,38 @@ flowchart LR
   end
   subgraph VN["VNPT services (api/vnpt_routes.py + vnpt_ai/)"]
     EK[eKYC: owner check at consent]
-    SR[SmartReader: invoice -> ledger match]
-    SV[SmartVoice: voice note -> constraints]
+    SR[SmartReader: invoice, statement -> proposed fact]
+    SV[SmartVoice: RM note -> proposed dates, wishes]
   end
+  CF{{RM confirms}}
+  EVD[wcf/evidence: confirmed facts<br/>on a copy of the tables]
   Data --> FM --> FC
   Data --> AN & EL
   FC --> EV --> RC --> PL
   FC --> RD
   RC --> CTX
-  SV --> EV
-  SR -. evidence for the RM .-> RC
+  SR & SV --> CF --> EVD --> FC
 ```
+
+## Evidence: what AI reads, what the engine uses
+
+A bank that only holds the account cannot see a purchase on credit until the money leaves. Each customer therefore has a data level:
+
+| Level | Known | Forecast |
+|---|---|---|
+| `full` | account, receivables, bills | buyer delays, purchasing cycle, open invoices |
+| `account` | the Bank A account | last year's pattern of the account; receivables, bills, orders and buyers read as empty |
+
+For an `account` customer in a trade that stocks up before Tet, the radar says **Ask for papers** and the engine gives no loan advice (`can_hoi_giay_to`). At most two papers are asked for, each with its reason (`wcf/evidence/ask.py`).
+
+Papers come from the RM on the case page, or from the owner on the submission link. Both follow the same path:
+
+1. SmartReader, SmartVoice or SmartBot reads. The result is a **proposal** stored beside the case. No figure changes.
+2. The RM checks the amount, enters the payment date (a VAT invoice does not return it; if the owner typed one it is filled in) and confirms, or rejects.
+3. A **confirmed fact** goes into the case scenario. The engine runs on a copy of the customer's tables (`wcf/evidence/apply.py`), so removing the fact restores the earlier result exactly. Any earlier approval is withdrawn.
+4. The page shows the balance before and after the papers.
+
+An invoice already in the ledger, or already confirmed, is not counted again. A date read by the language model is dropped unless its number and quote are in the note. Parameter `advice_scope` (`bank_a` by default) keeps the advice to Bank A products; `market` restores the neutral comparison.
 
 ## One advisory session
 
@@ -103,17 +126,21 @@ sequenceDiagram
   W->>A: POST /case/.../consent
   A->>A: run_case: forecast, eligibility, rank, decide, plan
   A-->>W: page model: case.html (every figure traced)
-  opt the customer's own words
+  opt the RM's note after the visit
     RM->>W: voice note
     W->>A: POST /case/.../voice
     A->>V: SmartVoice speech-to-text
-    A->>A: read constraints, recompute, withdraw any approval
+    A->>A: read payment dates and wishes, keep as proposals
   end
-  opt check a figure
-    RM->>W: VAT invoice (PDF/photo)
+  opt a paper the bank has not seen
+    RM->>W: supplier order or other bank's statement (PDF/photo)
     W->>A: POST /case/.../document
-    A->>V: SmartReader VAT invoice
-    A->>A: match with receivables / bills
+    A->>V: SmartReader VAT invoice or scan-table
+    A->>A: match with receivables / bills, keep as a proposal
+    RM->>W: confirm with the payment date
+    W->>A: POST /case/.../evidence
+    A->>A: recompute, withdraw any approval
+    A-->>W: before and after the papers
   end
   RM->>W: "Ask AI"
   W->>A: POST /api/cases/.../agent/qa

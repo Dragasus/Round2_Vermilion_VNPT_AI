@@ -3,6 +3,7 @@ each with a ground-truth JSON. Every page carries a 'SYNTHETIC SAMPLE - NO LEGAL
 Usage: python documents.py <data_dir> <out_dir> [--invoices 30] [--statements 6]"""
 import argparse
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -12,8 +13,24 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-pdfmetrics.registerFont(TTFont("DV", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
-pdfmetrics.registerFont(TTFont("DVB", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"))
+WINDOWS_FONTS = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+FONTS = [  # (regular, bold), first pair found wins; all have the Vietnamese letters. Verdana is the closest to DejaVu in width
+    (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")),
+    (WINDOWS_FONTS / "verdana.ttf", WINDOWS_FONTS / "verdanab.ttf"),
+    (WINDOWS_FONTS / "arial.ttf", WINDOWS_FONTS / "arialbd.ttf"),
+]
+
+
+def register_fonts():
+    for regular, bold in FONTS:
+        if regular.is_file() and bold.is_file():
+            pdfmetrics.registerFont(TTFont("DV", str(regular)))
+            pdfmetrics.registerFont(TTFont("DVB", str(bold)))
+            return
+    raise SystemExit("No font with Vietnamese letters found. Looked for: " + ", ".join(str(r) for r, _ in FONTS))
+
+
+register_fonts()
 W, H = A4
 ITEMS = {
     "FMCG distribution": ["Nước giải khát thùng 24 lon", "Bánh quy hộp 400g", "Dầu ăn chai 1L", "Mì gói thùng 30 gói"],
@@ -107,6 +124,35 @@ def statement(path, sme, acc, weeks):
     c.save()
 
 
+def other_statement(path, sme, rows):
+    """A transaction statement of an account at another bank: date, description, debit, credit."""
+    c = canvas.Canvas(str(path), pagesize=A4)
+    watermark(c)
+    c.setFont("DVB", 14)
+    c.drawString(40, H - 55, "SAO KÊ TÀI KHOẢN (GIẢ LẬP) – NGÂN HÀNG KHÁC")
+    c.setFont("DV", 9.5)
+    c.drawString(40, H - 73, f"Chủ tài khoản: {sme['company_alias']}    Mã số thuế: {sme['tax_code']}")
+    y = H - 95
+    c.setFont("DVB", 9)
+    c.drawString(40, y, "Ngày")
+    c.drawString(115, y, "Nội dung")
+    c.drawRightString(450, y, "Ghi nợ (VND)")
+    c.drawRightString(W - 40, y, "Ghi có (VND)")
+    c.setFont("DV", 8.5)
+    for d, text, debit, credit in rows:
+        y -= 15
+        c.drawString(40, y, d)
+        c.drawString(115, y, text)
+        if debit:
+            c.drawRightString(450, y, vnd(debit))
+        if credit:
+            c.drawRightString(W - 40, y, vnd(credit))
+    assert y > 65, "the statement does not fit on one page"
+    c.setFont("DV", 8)
+    c.drawString(40, 45, "Dữ liệu do nhóm VERMILION tự sinh (VERMILION SynthSME v1). Không phải sao kê thật.")
+    c.save()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data")
@@ -114,6 +160,8 @@ def main():
     ap.add_argument("--invoices", type=int, default=30)
     ap.add_argument("--statements", type=int, default=6)
     ap.add_argument("--demo", default="", help="comma-separated SME ids that also get two invoices each")
+    ap.add_argument("--orders", default="", help="SME ids that get invoices of their two largest pre-Tet stock purchases")
+    ap.add_argument("--other-bank", default="", help="SME ids that get a 12-month statement of an account at another bank")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -175,7 +223,45 @@ def main():
                    "source_invoice_id": inv.invoice_id}
             invoice(out / rec["file"], rec, sme, rec["buyer"], items)
             truth.append(rec)
-    (out / "ground_truth.json").write_text(json.dumps(truth, ensure_ascii=False, indent=1, default=float))
+    # evidence for the forecast: papers the bank cannot see in its own account (own generator, so the files above never change)
+    AP = pd.read_csv(f"{a.data}/payables.csv")
+    erng = np.random.default_rng(29)
+    for sid in [x for x in a.orders.split(",") if x]:
+        sme = S.loc[sid]
+        big = AP[(AP.sme_id == sid) & (AP.purpose == "pre-Tet stock")].nlargest(2, "amount_vnd")
+        for n, (_, bill) in enumerate(big.iterrows(), 1):
+            names = ITEMS[sme.industry]
+            sub = round(bill.amount_vnd / 1.08 / 1000) * 1000
+            first = round(sub * float(erng.uniform(0.4, 0.7)), -3)
+            items = []
+            for nm, amt in zip(erng.choice(names, 2, replace=False), (first, sub - first)):
+                qty = int(erng.integers(50, 900))
+                items.append({"name": str(nm), "unit": "đơn vị", "qty": qty, "price": round(amt / qty), "amount": amt})
+            supplier = {"company_alias": f"Nhà cung cấp {bill.supplier_id[-2:]} của {sid} (SYN)", "tax_code": f"SYN{int(erng.integers(10**8, 10**9))}", "province": sme.province}
+            rec = {"file": f"tet_order_{sid}_{n}.pdf", "type": "invoice", "number": f"{int(erng.integers(1000, 99999)):08d}",
+                   "date": bill.issue_date, "due_date": bill.due_date, "seller": supplier["company_alias"], "seller_tax_code": supplier["tax_code"],
+                   "buyer": sme.company_alias, "buyer_tax_code": sme.tax_code, "items": items, "subtotal": sub, "vat_rate": 0.08,
+                   "vat": round(sub * 0.08), "total": sub + round(sub * 0.08), "source_bill_id": bill.bill_id}
+            invoice(out / rec["file"], rec, supplier, rec["buyer"], items)
+            truth.append(rec)
+    PL = pd.read_csv(f"{a.data}/pnl_monthly.csv")
+    for sid in [x for x in a.other_bank.split(",") if x]:
+        # the generator reports 1.6x the true revenue for these cases: this account holds the true sales Bank A does not see
+        missing = PL[PL.sme_id == sid].revenue_vnd.sum() / 1.6 - WK[WK.sme_id == sid].inflow_vnd.sum()
+        share = erng.dirichlet(np.full(24, 6.0)) * max(missing, 0)
+        rows = []
+        for m in range(12):
+            y, mo = (2025, 12) if m == 0 else (2026, m)
+            for j, day in enumerate((6, 19)):
+                rows.append([f"{day:02d}/{mo:02d}/{y}" if (y, mo) != (2025, 12) else f"{day + 4:02d}/12/2025", f"Khách hàng {int(erng.integers(1, 7)):02d} thanh toán tiền hàng", 0, round(share[2 * m + j], -3)])
+            if m % 3 == 1:
+                rows.append([f"22/{mo:02d}/{y}", "Chuyển khoản nội bộ từ tài khoản Bank A", 0, round(float(erng.uniform(80e6, 160e6)), -5)])
+            rows.append([f"26/{mo:02d}/{y}", "Thanh toán nhà cung cấp", round(float(share[2 * m:2 * m + 2].sum()) * 0.9, -3), 0])
+        rec = {"file": f"other_bank_{sid}.pdf", "type": "other_bank_statement", "sme_id": sid, "rows": rows,
+               "buyer_receipts": sum(r[3] for r in rows if r[1].startswith("Khách hàng")), "own_transfers": sum(r[3] for r in rows if "nội bộ" in r[1])}
+        other_statement(out / rec["file"], S.loc[sid], rows)
+        truth.append(rec)
+    (out / "ground_truth.json").write_text(json.dumps(truth, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     print(len(truth), "documents")
 
 

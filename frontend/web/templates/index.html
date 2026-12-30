@@ -19,7 +19,7 @@
   <ul class="stt">{% for s in radar.summary if s.count or s.group == group %}
     <li><a class="{{ 'on' if group==s.group }}" href="{{ link('' if group==s.group else s.group, false) }}" aria-current="{{ 'true' if group==s.group else 'false' }}">
       <span class="sk"><i class="w-{{ s.group }}"></i>{{ names[s.group] }}</span><b>{{ s.count }} <small>customers</small></b>
-      <span class="v">{{ 'need ' ~ s.need|vnd if s.need else 'no extra funding needed' }}</span><span class="h">{{ s.hint }}</span></a></li>{% endfor %}</ul>
+      <span class="v">{{ 'need ' ~ s.need|vnd if s.need else 'need not known yet' if s.group == 'hoi_giay_to' else 'no extra funding needed' }}</span><span class="h">{{ s.hint }}</span></a></li>{% endfor %}</ul>
   <details class="more"><summary>26-week radar: when shortfalls start{% if group %}, group {{ names[group]|lower }}{% endif %}</summary>
   {{ starts_chart(radar.by_week, names) }}</details>
 </section>
@@ -76,7 +76,7 @@
   </table>
   </form>
   {% if radar.matched > radar.rows|length %}<p class="more"><a href="{{ link(group, true) }}">See all {{ radar.matched }} customers</a></p>{% endif %}
-  <p class="meta">Uses Bank A account data only. No CIC check and no product choice until the customer consents.</p>
+  <p class="meta">Uses the Bank A account, plus receivables and bills where the customer shares them. No CIC check and no product choice until the customer consents.</p>
 </section>
 
 <section class="pn finder" id="search"><header><h2>Find and filter customers</h2></header>

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{# UC1, the owner's side. Vietnamese: the reader is a business owner on a phone. No forecast, no result before an RM approves. #}
+{% block lang %}vi{% endblock %}
+{% block title %}Gửi hồ sơ cho ngân hàng{% endblock %}
+{% block bodyclass %} class="custpage"{% endblock %}
+{% block header %}<header class="top"><div class="strip hbar"><div class="wrap">{{ brand(false, "Gửi hồ sơ cho ngân hàng") }}</div></div></header>{% endblock %}
+{% block crumb %}{% endblock %}{% block buddy %}{% endblock %}
+{% block foot %}Dữ liệu giả lập VERMILION SynthSME. Gửi hồ sơ không có nghĩa là khoản vay được chấp thuận.{% endblock %}
+{% macro step(n, id, title, done) %}<h2 id="{{ id }}"><span class="sn {{ 'done' if done }}">{{ '✓' if done else n }}</span>{{ title }}</h2>{% if error and at == id %}<p class="err" role="alert">{{ error }}</p>{% endif %}{% endmacro %}
+{% block body %}
+{% set mock = vnpt.mode == 'mock' %}{% set act = '/ho-so/' ~ token ~ '/' %}
+{% set id_ok = ek and ek.passed %}{% set id_done = ek or tries <= 0 or not vnpt.services.ekyc %}
+<article class="sub" id="top">
+  <h1>{{ 'Ngân hàng đã nhận hồ sơ' if link.submitted else 'Gửi hồ sơ trong 4 bước' }}</h1>
+  <p class="muted">Mã hồ sơ {{ code }}. Liên kết dùng được đến {{ link.expires|d }}.{% if mock %} <span class="tag warn">BẢN GIẢ LẬP</span>{% endif %}</p>
+
+  {% if link.submitted %}<section class="c-card"><ol class="trk">
+    <li class="done"><b>Đã gửi hồ sơ</b><span>{{ link.submitted|d }} lúc {{ link.submitted[11:16] }}, {{ link.papers|length }} giấy tờ</span></li>
+    <li class="{{ 'done' if share or reviewed else 'now' }}"><b>Chuyên viên kiểm tra giấy tờ và số liệu</b>{% if not share and not reviewed %}<span>Đang chờ. Chuyên viên sẽ gọi nếu cần thêm giấy tờ.</span>{% endif %}</li>
+    <li class="{{ 'done' if share else 'now' if reviewed }}"><b>Kết quả tư vấn</b><span>{% if share %}<a class="btn primary" href="{{ url_for('customer_public', token=share) }}">Xem tư vấn và trả lời</a>{% elif reviewed %}Chuyên viên cần trao đổi thêm và sẽ liên hệ với bạn.{% else %}Hiện ở đây sau khi chuyên viên duyệt.{% endif %}</span></li></ol></section>{% endif %}
+
+  <section class="c-card">{{ step(1, 'dong-y', 'Đồng ý cho dùng dữ liệu', link.consent) }}
+    {% if link.consent %}<p>Bạn đã đồng ý ngày {{ link.consent|d }}. Muốn rút lại, bạn báo cho chuyên viên ngân hàng.</p>
+    {% else %}<form method="post" action="{{ act }}dong-y">
+      <label class="chk"><input type="checkbox" name="face"> Dùng ảnh giấy tờ và ảnh khuôn mặt để xác thực tôi là người đại diện. Đây là dữ liệu cá nhân nhạy cảm; ảnh được gửi tới VNPT eKYC để kiểm tra, ứng dụng không lưu ảnh.</label>
+      <label class="chk"><input type="checkbox" name="data"> Dùng sao kê, hóa đơn và công nợ của doanh nghiệp để dự báo dòng tiền và tư vấn vốn.</label>
+      <label class="chk"><input type="checkbox" name="cic"> Tra cứu lịch sử tín dụng của doanh nghiệp tại CIC.</label>
+      <button class="primary">Đồng ý và tiếp tục</button></form>{% endif %}</section>
+
+  <section class="c-card {{ 'off' if not link.consent }}">{{ step(2, 'xac-thuc', 'Xác thực người đại diện', id_ok) }}
+    {% if ek %}<p class="{{ 'ok' if id_ok else 'err' }}"><b>{{ 'Đã xác thực' if id_ok else 'Chưa xác thực được' }}</b>: {{ ek.name or 'không đọc được tên' }}, số giấy tờ {{ ek.id or '—' }}.</p>
+      {% if not id_ok %}<ul class="todo">{% if not ek.card_is_real %}<li>Chụp thẻ thật, không chụp lại từ màn hình hoặc bản photo.</li>{% endif %}{% if not ek.face_is_live %}<li>Chụp trực tiếp khuôn mặt, không dùng ảnh có sẵn.</li>{% endif %}{% if not ek.face_match %}<li>Khuôn mặt chưa khớp ảnh trên thẻ. Bỏ kính, mũ và chụp nơi đủ sáng.</li>{% endif %}</ul>
+      {% elif ek.representative == 'different' %}<p class="err">Tên trên thẻ khác tên người đại diện trên đăng ký kinh doanh. Bạn vẫn gửi được giấy tờ; chuyên viên sẽ kiểm tra quyền đại diện.</p>
+      {% elif ek.representative == 'not_read' %}<p>Chưa đọc được tên người đại diện trên đăng ký kinh doanh. Chuyên viên sẽ đối chiếu.</p>{% endif %}{% endif %}
+    {% if link.consent and not (id_ok and ek.representative == 'same') and not link.submitted %}
+      {% if not vnpt.services.ekyc %}<p>Chưa xác thực trực tuyến được. Bạn cứ gửi giấy tờ, chuyên viên sẽ xác thực trực tiếp.</p>
+      {% elif tries > 0 %}<form method="post" enctype="multipart/form-data" action="{{ act }}xac-thuc"><div class="files">
+        <label>Mặt trước căn cước<input type="file" name="front" accept="image/*" capture="environment" required></label>
+        <label>Mặt sau căn cước<input type="file" name="back" accept="image/*" capture="environment" required></label>
+        <label>Ảnh khuôn mặt<input type="file" name="selfie" accept="image/*" capture="user" required></label>
+        <label>Đăng ký kinh doanh (PDF hoặc ảnh)<input type="file" name="registration" accept="application/pdf,image/*" required></label></div>
+        <button class="primary">{{ 'Thử lại' if ek else 'Xác thực' }}</button> <small class="muted">Còn {{ tries }} lần thử.</small></form>
+      {% else %}<p>Bạn đã dùng hết số lần thử. Chuyên viên sẽ xác thực trực tiếp.</p>{% endif %}{% endif %}</section>
+
+  <section class="c-card {{ 'off' if not (link.consent and id_done) }}">{{ step(3, 'giay-to', 'Gửi giấy tờ', link.papers) }}
+    {% if ask == 'invoice' %}<p><b>Cần nhất:</b> một hoặc hai hóa đơn nhập hàng Tết lớn nhất chưa thanh toán.</p>{% elif ask == 'statement' %}<p><b>Cần nhất:</b> sao kê 12 tháng của tài khoản doanh nghiệp ở ngân hàng khác.</p>{% else %}<p>Gửi hóa đơn mua, bán chưa thanh toán hoặc sao kê ngân hàng khác, nếu có.</p>{% endif %}
+    {% if link.papers %}<ul class="read">{% for p in link.papers %}<li><b>{{ 'Hóa đơn ' ~ (p.number or '') if p.kind == 'invoice' else 'Sao kê ngân hàng khác' }}</b><span>{% if p.amount %}{{ '{:,.0f}'.format(p.amount)|replace(',', '.') }} đồng{% else %}chưa đọc được số tiền{% endif %}{% if p.due %}, trả ngày {{ p.due|d }}{% elif p.kind == 'invoice' and p.match != 'matched' %}, chưa có ngày trả{% endif %}{% if p.match == 'matched' %}, ngân hàng đã có{% elif p.match == 'other_party' %}, <span class="err">không có mã số thuế của doanh nghiệp bạn</span>{% endif %}</span></li>{% endfor %}</ul>
+      <p class="muted">Số tiền sai? Chuyên viên sẽ đối chiếu với giấy tờ trước khi tính.</p>{% endif %}
+    {% if link.consent and id_done %}{% if link.submitted %}<details class="more"><summary>Gửi thêm giấy tờ</summary>{% endif %}<form method="post" enctype="multipart/form-data" action="{{ act }}giay-to" class="paper">
+      <label>Loại giấy tờ<select name="kind"><option value="invoice">Hóa đơn mua hoặc bán</option><option value="statement" {% if ask == 'statement' %}selected{% endif %}>Sao kê ngân hàng khác, 12 tháng</option></select></label>
+      <label>Tệp PDF hoặc ảnh<input type="file" name="file" accept="application/pdf,image/*" required></label>
+      <label>Ngày phải trả hoặc được trả tiền (với hóa đơn)<input type="date" name="due" min="{{ date_min }}"></label>
+      <button class="{{ 'quiet' if link.papers else 'primary' }}">{{ 'Thêm giấy tờ này' if link.papers else 'Gửi giấy tờ này' }}</button></form>{% if link.submitted %}</details>{% endif %}{% endif %}</section>
+
+  {% if not link.submitted %}<section class="c-card {{ 'off' if not (link.consent and id_done) }}">{{ step(4, 'gui', 'Gửi cho chuyên viên', false) }}
+    <p>Chuyên viên kiểm tra từng giấy tờ trước khi tính toán. Bạn xem kết quả tại chính liên kết này.</p>
+    {% if link.consent and id_done %}<form method="post" action="{{ act }}gui"><button class="{{ 'primary' if link.papers else 'quiet' }}">{{ 'Gửi hồ sơ' if link.papers else 'Gửi hồ sơ, không kèm giấy tờ' }}</button></form>{% endif %}</section>{% endif %}
+</article>
+{% endblock %}

@@ -9,38 +9,58 @@ The generator keeps each company's true future balance and an expected direction
 | Forecast | WAPE | First negative week ±1 | Need precision | Need recall | P10-P90 coverage |
 |---|---|---|---|---|---|
 | Rule (due dates only) | 0.747 | 65.6% | 100.0% | 95.2% | - |
-| Learned (our model) | 0.579 | 80.4% | 99.8% | 99.0% | 78.8% |
-| Learned, hold-out half | 0.597 | 77.0% | 99.5% | 99.5% | 78.3% |
+| Learned (our model) | 0.554 | 81.1% | 99.8% | 99.0% | 79.6% |
+| Learned, hold-out half | 0.573 | 78.0% | 99.5% | 99.5% | 79.1% |
 
-Decisions: direction matches the hidden label in 79.5% of companies; a loan was proposed to 0.7% of the companies that should not borrow or must be verified first; 1.2% of companies with a real need were told they need nothing.
+Decisions: direction matches the hidden label in 81.0% of companies; a loan was proposed to 0.7% of the companies that should not borrow or must be verified first; 1.2% of companies with a real need were told they need nothing.
 
-## SYN-SME-0040 - Short of cash before Tet, several alternatives (market)
+What two supplier orders add (`python scripts/evaluate_evidence.py`): 178 companies buy Tet stock on credit, 162 of them truly run short.
 
-**Input:** Joint-stock company, Pharmaceutical distribution, 23 years, CIC 1, scope `thi_truong`, available cash VND 110m, gross margin 16.7% / operating costs 6.5%.
+| Known to the bank | Shortfall found | False alarms | First week right ±1, of those found | Size found (median share of the true shortfall) |
+|---|---|---|---|---|
+| Bank A account only | 0% | 0% of 16 | - | - |
+| Account + the two largest Tet orders | 80% | 0% of 16 | 68% | 60% |
+| Receivables and bills shared | 98% | 12% of 16 | 84% | 96% |
+
+The orders are taken from the generated bills, so this measures what the information is worth, not how well SmartReader reads.
+
+## SYN-SME-0540 - Only the Bank A account is known: ask for the supplier orders first
+
+**Input:** LLC, Electronics retail, 18 years, CIC 2, scope `chi_ngan_hang`, available cash VND 142m, gross margin 15.3% / operating costs 8.6%.
+
+**Forecast:** lowest balance VND 114m in week 3; first negative week -; actual shortfall VND 0; safety buffer VND 111m; need VND 0; recovery week 4.
+
+**Output:** `can_hoi_giay_to` - Ask for the supplier orders first: the account alone cannot show a shortage before Tet.
+
+**Warnings:** (R10) The forecast has no principal for existing debt of VND 1,240,000,000. If the credit line is not rolled over (assumed repaid evenly over 12 months), the funding need rises by VND 69,000,000. Ask for the repayment schedule.
+
+**Why it is right:** The Bank A account shows no shortfall, but this trade buys stock on credit before Tet and those bills are not in the account yet. One or two supplier orders are enough to recalculate.
+
+## SYN-SME-0040 - Short of cash before Tet, several alternatives
+
+**Input:** Joint-stock company, Pharmaceutical distribution, 23 years, CIC 1, scope `chi_ngan_hang`, available cash VND 110m, gross margin 16.7% / operating costs 6.5%.
 
 **Forecast:** lowest balance -VND 1.93bn in week 11; first negative week 4; actual shortfall VND 1.93bn; safety buffer VND 84m; need VND 2.01bn; recovery week 16.
 
 **Output:** `thau_chi` - Overdraft.
-P-B-OD (Bank B), VND 2.01bn, rate 8.88%, 83 days, cost VND 41m, disbursed in 5 days. Repayment source: Accumulated business receipts up to 05/04-11/04/2027 (VND 1,055,011,000 that week), when the balance is back above the safety buffer; no single large invoice, so the RM should verify.
-Lowest balance after the loan: VND 84m. Submit by 07/01/2027 at the latest.
+P-A-OD-TSBD (Bank A), VND 2.01bn, rate 8.38%, 83 days, cost VND 38m, disbursed in 4 days. Repayment source: Accumulated business receipts up to 05/04-11/04/2027 (VND 1,055,011,000 that week), when the balance is back above the safety buffer; no single large invoice, so the RM should verify.
+Lowest balance after the loan: VND 84m. Submit by 08/01/2027 at the latest.
 
-**Cheapest plan:** VND 26m, VND 15m cheaper. Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0040-0010 from 12/01 to 11/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0040-0007 from 13/01 to 12/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0040-0004 from 13/01 to 12/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0040-0002 from 13/01 to 12/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0040-0003 from 18/01 to 17/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0040-0008 from 20/01 to 19/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0040-0005 from 28/01 to 27/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0040-0006 from 31/01 to 02/03/2027 (30 days). Draw: Secured overdraft (Bank B), for 53 days.
+**Cheapest plan:** VND 24m, VND 14m cheaper. Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0040-0010 from 12/01 to 11/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0040-0007 from 13/01 to 12/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0040-0004 from 13/01 to 12/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0040-0002 from 13/01 to 12/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0040-0003 from 18/01 to 17/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0040-0008 from 20/01 to 19/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0040-0005 from 28/01 to 27/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0040-0006 from 31/01 to 02/03/2027 (30 days). Draw: Bank A secured overdraft, for 53 days.
 
 **Warnings:** (R09) The repayment source is a forecast, with no sales contract or invoice behind it yet. (R06) The money is needed 25 days before Tet (06/02/2027): goods are bought first, sold and paid for later. Submit well ahead of the deadline. (R10) The forecast has no principal for existing debt of VND 253,000,000. If the credit line is not rolled over (assumed repaid evenly over 12 months), the funding need rises by VND 54,000,000. Confirm the repayment schedule.
 
 | # | Product | Amount | Coverage | Cost | Score |
 |---|---|---|---|---|---|
-| 1 | P-B-OD | VND 2.01bn | 100% | VND 41m | 92.7 |
-| 2 | P-B-WC | VND 2.01bn | 100% | VND 49m | 91.2 |
-| 3 | P-C-OD | VND 2.00bn | 99% | VND 62m | 88.6 |
-| 4 | P-A-REV | VND 2.01bn | 100% | VND 64m | 88.6 |
-| 5 | P-C-FACT | VND 1.65bn | 82% | VND 44m | 86.2 |
+| 1 | P-A-OD-TSBD | VND 2.01bn | 100% | VND 38m | 93.1 |
+| 2 | P-A-REV | VND 2.01bn | 100% | VND 64m | 88.6 |
+| 3 | P-A-FACT | VND 1.65bn | 82% | VND 42m | 86.6 |
+| 4 | P-A-LIMIT | VND 1.47bn | 73% | VND 39m | 81.4 |
+| 5 | P-A-OD-HDDT | VND 500m | 25% | VND 18m | 61.6 |
 
-Bank A alternative: P-A-REV, costs VND 23m more; better if the Bank A rate falls to 4.48% a year or lower (now estimated at 9.53%).
+**Why it is right:** P-A-OD-TSBD ranks first with 93.1 points: covers 100% of the need, estimated cost VND 38,321,396 (1.91% of the amount), disbursed in 4 days, in time for the date the money is needed. The next option P-A-REV (88.6 points) costs VND 25,368,903 more.
 
-**Why it is right:** P-B-OD ranks first with 92.7 points: covers 100% of the need, estimated cost VND 40,607,875 (2.02% of the amount), disbursed in 5 days, in time for the date the money is needed. The next option P-B-WC (91.2 points) costs VND 8,639,587 more.
-
-## SYN-SME-0104 - Advice within Bank A only
+## SYN-SME-0104 - Short of cash before Tet, secured overdraft
 
 **Input:** Joint-stock company, Consumer goods distribution, 11 years, CIC 1, scope `chi_ngan_hang`, available cash VND 288m, gross margin 17.3% / operating costs 9.2%.
 
@@ -66,27 +86,26 @@ Lowest balance after the loan: VND 147m. Submit by 04/01/2027 at the latest.
 
 ## SYN-SME-0014 - Borrowing not appropriate: operating losses
 
-**Input:** LLC, Electronics retail, 9 years, CIC 1, scope `thi_truong`, available cash VND 176m, gross margin 17.2% / operating costs 24.1%.
+**Input:** LLC, Electronics retail, 9 years, CIC 1, scope `chi_ngan_hang`, available cash VND 176m, gross margin 17.2% / operating costs 24.1%.
 
 **Forecast:** lowest balance -VND 662m in week 25; first negative week 3; actual shortfall VND 662m; safety buffer VND 84m; need VND 747m; recovery week -.
 
 **Output:** `khong_nen_vay_thieu_hut_co_cau` - Do not borrow: the shortfall comes from operating losses.
 
-**Actions:** Raise prices or cut costs until operations break even: VND 51m per month. Line up funds to cover the negative balance before 04/01/2027: VND 662m. Collect overdue receivables: VND 268m. Borrowing cost avoided: VND 25m. Assets kept free of security: VND 1.38bn. Reconsider borrowing.
+**Actions:** Raise prices or cut costs until operations break even: VND 51m per month. Line up funds to cover the negative balance before 04/01/2027: VND 662m. Collect overdue receivables: VND 268m. Assets kept free of security: VND 1.38bn. Reconsider borrowing.
 
 **Warnings:** (R10) The forecast has no principal for existing debt of VND 686,000,000. If the credit line is not rolled over (assumed repaid evenly over 12 months), the funding need rises by VND 330,000,000. Ask for the repayment schedule.
 
 | # | Product | Amount | Coverage | Cost | Score |
 |---|---|---|---|---|---|
-| 1 | P-B-WC | VND 550m | 74% | VND 25m | 61.2 |
-| 2 | P-C-ECOM | VND 122m | 16% | VND 904,742 | 68.9 |
-| 3 | P-EXIST | VND 165m | 22% | VND 7m | 58.4 |
+| 1 | P-A-ECOM | VND 122m | 16% | VND 759,355 | 69.3 |
+| 2 | P-A-LIMIT | VND 165m | 22% | VND 7m | 58.4 |
 
-**Why it is right:** Gross margin is below the operating cost ratio: a loan would only cover losses and creates no repayment source. Some products are eligible on paper (the bank could consider them), but borrowing is still not advised for business reasons.
+**Why it is right:** Gross margin is below the operating cost ratio: a loan would only cover losses and creates no repayment source.
 
 ## SYN-SME-0036 - Figures do not reconcile: verify first
 
-**Input:** LLC, Agricultural products, 7 years, CIC 1, scope `thi_truong`, available cash VND 35m, gross margin 10.6% / operating costs 4.5%.
+**Input:** LLC, Agricultural products, 7 years, CIC 1, scope `chi_ngan_hang`, available cash VND 35m, gross margin 10.6% / operating costs 4.5%.
 
 **Forecast:** lowest balance -VND 2.01bn in week 26; first negative week 1; actual shortfall VND 2.01bn; safety buffer VND 31m; need VND 2.04bn; recovery week -.
 
@@ -98,13 +117,11 @@ Lowest balance after the loan: VND 147m. Submit by 04/01/2027 at the latest.
 
 | # | Product | Amount | Coverage | Cost | Score |
 |---|---|---|---|---|---|
-| 1 | P-C-OD | VND 2.00bn | 98% | VND 123m | 38.1 |
-| 2 | P-C-EXP | VND 509m | 25% | VND 5m | 70.7 |
-| 3 | P-C-FACT | VND 565m | 28% | VND 8m | 70.2 |
-| 4 | P-B-INV | VND 532m | 26% | VND 8m | 69.1 |
-| 5 | P-E-INV | VND 399m | 20% | VND 12m | 61.8 |
+| 1 | P-A-EXP | VND 509m | 25% | VND 5m | 70.8 |
+| 2 | P-A-FACT | VND 565m | 28% | VND 8m | 70.4 |
+| 3 | P-A-LIMIT | VND 379m | 19% | VND 22m | 51.9 |
 
-**Why it is right:** Reported 12-month revenue is VND 17,605,866,000, but buyer receipts through the account total VND 7,049,078,000 (60% apart). The forecast and any credit amount depend on these figures, so the RM should verify them (tax returns, e-invoices, other accounts or cash sales) before proposing financing. Some products look eligible on paper, but only on the reported figures.
+**Why it is right:** Reported 12-month revenue is VND 17,605,866,000, but buyer receipts through the account total VND 7,049,078,000 (60% apart). The forecast and any credit amount depend on these figures, so the RM should verify them (tax returns, e-invoices, other accounts or cash sales) before proposing financing.
 
 ## SYN-SME-0130 - Household pharmacy distributor, self-declared records
 
@@ -128,28 +145,28 @@ Lowest balance after the loan: VND 31m. Submit by 29/01/2027 at the latest.
 
 **Input:** LLC, Pharmaceutical distribution, 23 years, CIC 2, scope `chi_ngan_hang`, available cash VND 57m, gross margin 13.9% / operating costs 4.5%.
 
-**Forecast:** lowest balance -VND 3.26bn in week 8; first negative week 2; actual shortfall VND 3.26bn; safety buffer VND 61m; need VND 3.32bn; recovery week 17.
+**Forecast:** lowest balance -VND 3.51bn in week 8; first negative week 2; actual shortfall VND 3.51bn; safety buffer VND 61m; need VND 3.58bn; recovery week 17.
 
 **Output:** `thau_chi` - Overdraft.
-P-A-OD-TSBD (Bank A), VND 3.32bn, rate 9.38%, 104 days, cost VND 89m, disbursed in 4 days. Repayment source: Accumulated business receipts up to 12/04-18/04/2027 (VND 1,234,606,000 that week), when the balance is back above the safety buffer; no single large invoice, so the RM should verify.
-Lowest balance after the loan: VND 61m. Submit by 01/01/2027 at the latest (includes 7 days the customer can bridge alone).
+P-A-OD-TSBD (Bank A), VND 3.58bn, rate 9.38%, 104 days, cost VND 96m, disbursed in 4 days. Repayment source: Accumulated business receipts up to 12/04-18/04/2027 (VND 1,234,606,000 that week), when the balance is back above the safety buffer; no single large invoice, so the RM should verify.
+Lowest balance after the loan: VND 62m. Submit by 01/01/2027 at the latest (includes 7 days the customer can bridge alone).
 
-**Cheapest plan:** VND 51m, VND 38m cheaper. Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0008 from 29/12 to 28/01/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0424-0005 from 01/01 to 31/01/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0007 from 05/01 to 04/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0004 from 06/01 to 05/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0001 from 25/01 to 24/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0424-0006 from 27/01 to 26/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0002 from 31/01 to 02/03/2027 (30 days). Draw: Drawdown of the existing Bank A line, for 67 days. Draw: Bank A secured overdraft, for 67 days.
+**Cheapest plan:** VND 51m, VND 44m cheaper. Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0008 from 29/12 to 28/01/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0424-0005 from 01/01 to 31/01/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0007 from 05/01 to 04/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0004 from 06/01 to 05/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0001 from 25/01 to 24/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0424-0006 from 27/01 to 26/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0424-0002 from 31/01 to 02/03/2027 (30 days). Draw: Drawdown of the existing Bank A line, for 67 days. Draw: Bank A secured overdraft, for 67 days.
 
 **Warnings:** (R09) The repayment source is a forecast, with no sales contract or invoice behind it yet. (R06) The money is needed 39 days before Tet (06/02/2027): goods are bought first, sold and paid for later. Submit well ahead of the deadline.
 
 | # | Product | Amount | Coverage | Cost | Score |
 |---|---|---|---|---|---|
-| 1 | P-A-OD-TSBD | VND 3.32bn | 100% | VND 89m | 90.4 |
-| 2 | P-A-FACT | VND 1.57bn | 47% | VND 54m | 71.7 |
-| 3 | P-A-LIMIT | VND 961m | 29% | VND 26m | 66.3 |
-| 4 | P-A-GROW | VND 500m | 15% | VND 40m | 35.5 |
+| 1 | P-A-OD-TSBD | VND 3.58bn | 100% | VND 96m | 90.4 |
+| 2 | P-A-FACT | VND 1.57bn | 44% | VND 54m | 70.5 |
+| 3 | P-A-LIMIT | VND 961m | 27% | VND 26m | 65.6 |
+| 4 | P-A-GROW | VND 500m | 14% | VND 40m | 35.1 |
 
-**Why it is right:** The signed contract loses VND 91,000,000 (fulfilment cost exceeds contract value): order financing is not proposed; renegotiate price or terms before taking on more funding. P-A-OD-TSBD ranks first with 90.4 points: covers 100% of the need, estimated cost VND 88,758,957 (2.67% of the amount), disbursed in 4 days, in time for the date the money is needed. If the supplier agrees to extend payment, the need falls by about VND 349,517,000; the RM should try this before submitting.
+**Why it is right:** The signed contract loses VND 91,000,000 (fulfilment cost exceeds contract value): order financing is not proposed; renegotiate price or terms before taking on more funding. P-A-OD-TSBD ranks first with 90.4 points: covers 100% of the need, estimated cost VND 95,574,233 (2.67% of the amount), disbursed in 4 days, in time for the date the money is needed. If the supplier agrees to extend payment, the need falls by about VND 603,776,000; the RM should try this before submitting.
 
 ## SYN-SME-0012 - Edge: overdue debt (CIC group 3), no credit option
 
-**Input:** Joint-stock company, Logistics and transport, 24 years, CIC 3, scope `thi_truong`, available cash VND 348m, gross margin 20.0% / operating costs 17.3%.
+**Input:** Joint-stock company, Logistics and transport, 24 years, CIC 3, scope `chi_ngan_hang`, available cash VND 348m, gross margin 20.0% / operating costs 17.3%.
 
 **Forecast:** lowest balance -VND 5.50bn in week 25; first negative week 7; actual shortfall VND 5.50bn; safety buffer VND 318m; need VND 5.82bn; recovery week -.
 
@@ -163,7 +180,7 @@ Lowest balance after the loan: VND 61m. Submit by 01/01/2027 at the latest (incl
 
 ## SYN-SME-0225 - Edge: no shortage
 
-**Input:** LLC, Food and beverage, 4 years, CIC 1, scope `thi_truong`, available cash VND 2.35bn, gross margin 39.7% / operating costs 30.6%.
+**Input:** LLC, Food and beverage, 4 years, CIC 1, scope `chi_ngan_hang`, available cash VND 2.35bn, gross margin 39.7% / operating costs 30.6%.
 
 **Forecast:** lowest balance VND 1.39bn in week 3; first negative week -; actual shortfall VND 0; safety buffer VND 292m; need VND 0; recovery week 4.
 
@@ -173,26 +190,23 @@ Lowest balance after the loan: VND 61m. Submit by 01/01/2027 at the latest (incl
 
 ## SYN-SME-0024 - Edge: marketplace revenue pending blocks unsecured credit
 
-**Input:** LLC, Electronics retail, 12 years, CIC 1, scope `thi_truong`, available cash VND 194m, gross margin 20.8% / operating costs 7.2%.
+**Input:** LLC, Electronics retail, 12 years, CIC 1, scope `chi_ngan_hang`, available cash VND 194m, gross margin 20.8% / operating costs 7.2%.
 
-**Forecast:** lowest balance -VND 1.55bn in week 8; first negative week 1; actual shortfall VND 1.55bn; safety buffer VND 99m; need VND 1.65bn; recovery week 17.
+**Forecast:** lowest balance -VND 1.64bn in week 5; first negative week 1; actual shortfall VND 1.64bn; safety buffer VND 99m; need VND 1.74bn; recovery week 17.
 
 **Output:** `thau_chi` - Overdraft.
-P-B-OD (Bank B), VND 1.65bn, rate 8.88%, 108 days, cost VND 43m, disbursed in 5 days. Repayment source: Accumulated business receipts up to 12/04-18/04/2027 (VND 670,621,000 that week), when the balance is back above the safety buffer; no single large invoice, so the RM should verify.
-Lowest balance after the loan: VND 99m. Submit by 20/12/2026 at the latest.
+P-A-OD-TSBD (Bank A), VND 1.74bn, rate 8.38%, 108 days, cost VND 43m, disbursed in 4 days. Repayment source: Accumulated business receipts up to 12/04-18/04/2027 (VND 670,621,000 that week), when the balance is back above the safety buffer; no single large invoice, so the RM should verify.
+Lowest balance after the loan: VND 100m. Submit by 21/12/2026 at the latest.
 
-**Cheapest plan:** VND 13m, VND 31m cheaper. Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0017 from 22/12 to 21/01/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0024-0006 from 22/12 to 21/01/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0008 from 24/12 to 23/01/2027 (30 days). Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0016 from 25/12 to 24/01/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0024-0004 from 26/12 to 25/01/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0024-0003 from 31/12 to 30/01/2027 (30 days). Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0018 from 02/01 to 01/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0009 from 07/01 to 06/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0010 from 07/01 to 06/02/2027 (30 days). Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0015 from 08/01 to 07/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0007 from 13/01 to 12/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0011 from 13/01 to 12/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0024-0005 from 19/01 to 18/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0014 from 20/01 to 19/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0024-0001 from 21/01 to 20/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0024-0002 from 23/01 to 22/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0012 from 23/01 to 22/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0013 from 23/01 to 22/02/2027 (30 days). Draw: Secured overdraft (Bank B), for 70 days.
+**Cheapest plan:** VND 15m, VND 28m cheaper. Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0017 from 22/12 to 21/01/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0024-0006 from 22/12 to 21/01/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0008 from 24/12 to 23/01/2027 (30 days). Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0016 from 25/12 to 24/01/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0024-0004 from 26/12 to 25/01/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0024-0003 from 31/12 to 30/01/2027 (30 days). Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0018 from 02/01 to 01/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0009 from 07/01 to 06/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0010 from 07/01 to 06/02/2027 (30 days). Ask Supplier 05 (packaging) to move invoice SYN-BILL-0024-0015 from 08/01 to 07/02/2027 (30 days). Ask Supplier 03 (trading) to move invoice SYN-BILL-0024-0007 from 13/01 to 12/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0011 from 13/01 to 12/02/2027 (30 days). Ask Supplier 02 (packaging) to move invoice SYN-BILL-0024-0005 from 19/01 to 18/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0014 from 20/01 to 19/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0024-0001 from 21/01 to 20/02/2027 (30 days). Ask Supplier 01 (raw materials) to move invoice SYN-BILL-0024-0002 from 23/01 to 22/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0012 from 23/01 to 22/02/2027 (30 days). Ask Supplier 04 (raw materials) to move invoice SYN-BILL-0024-0013 from 23/01 to 22/02/2027 (30 days). Draw: Bank A secured overdraft, for 70 days.
 
-**Warnings:** (R08) Disbursement takes 5 days, too late for the date the money is needed. (R09) The repayment source is a forecast, with no sales contract or invoice behind it yet. (R01) Buyer 02 (e-commerce marketplace) holds 59% of open receivables, above the 40% threshold: if this buyer pays late, cash runs short at once. (R10) The forecast has interest only, no principal, for existing debt of VND 416,000,000. If the credit line is not rolled over (assumed repaid evenly over 12 months), the balance after the proposed loan turns negative from week 17, lowest -VND 16,186,313. Get the repayment schedule and the line renewal date before submitting.
+**Warnings:** (R11) Documents are still missing and need about 3 days to prepare, but the submission deadline is only 0 days away. Collect the documents today, or use a no-loan option (supplier credit) meanwhile. (R09) The repayment source is a forecast, with no sales contract or invoice behind it yet. (R01) Buyer 02 (e-commerce marketplace) holds 59% of open receivables, above the 40% threshold: if this buyer pays late, cash runs short at once. (R10) The forecast has interest only, no principal, for existing debt of VND 416,000,000. If the credit line is not rolled over (assumed repaid evenly over 12 months), the balance after the proposed loan turns negative from week 17, lowest -VND 15,930,190. Get the repayment schedule and the line renewal date before submitting.
 
 | # | Product | Amount | Coverage | Cost | Score |
 |---|---|---|---|---|---|
-| 1 | P-B-OD | VND 1.65bn | 100% | VND 43m | 61.8 |
-| 2 | P-B-WC | VND 1.65bn | 100% | VND 51m | 61.0 |
-| 3 | P-C-ECOM | VND 1.38bn | 84% | VND 38m | 51.8 |
-| 4 | P-EXIST | VND 767m | 47% | VND 22m | 79.3 |
+| 1 | P-A-OD-TSBD | VND 1.74bn | 100% | VND 43m | 96.0 |
+| 2 | P-A-ECOM | VND 1.38bn | 80% | VND 34m | 50.9 |
+| 3 | P-A-LIMIT | VND 767m | 44% | VND 22m | 78.6 |
 
-Bank A alternative: P-EXIST, costs -VND 21m more; better if Bank A lends 100% of the need as the top option does: it now covers only 46.5% (VND 767,000,000), so it needs more collateral or a higher limit; or revolving working-capital loan becomes eligible (now blocked by condition 9 of the eligibility rules: Marketplace sales are held, so use a marketplace advance, not general unsecured credit).
-
-**Why it is right:** P-B-OD ranks first with 61.8 points: covers 100% of the need, estimated cost VND 43,301,313 (2.63% of the amount), disbursed in 5 days, NOT in time for the date the money is needed. The next option P-B-WC (61.0 points) costs VND 7,723,476 more. If the supplier agrees to extend payment, the need falls by about VND 902,818,000; the RM should try this before submitting.
+**Why it is right:** P-A-OD-TSBD ranks first with 96.0 points: covers 100% of the need, estimated cost VND 43,045,190 (2.48% of the amount), disbursed in 4 days, in time for the date the money is needed. The next option P-A-ECOM (50.9 points) costs VND -8,990,549 more but disburses 3 days faster. If the supplier agrees to extend payment, the need falls by about VND 823,131,000; the RM should try this before submitting.
 

@@ -33,7 +33,7 @@ The generator also simulates the next 26 weeks as they actually happen (buyers' 
 - `realized_balance_weekly.csv`: the true balance each week;
 - `labels.csv`: the true first negative week, minimum balance, need, and an **expected direction**: `no_need`, `borrow_short_term`, `non_credit_first`, `verify_first`, `do_not_borrow`.
 
-The app never reads these files. Only the two evaluation scripts do.
+The app never reads these files. Only the three evaluation scripts do.
 
 ## 3. What the engine reads (engine/)
 
@@ -48,24 +48,36 @@ The **26-week forecast table is produced by our own model**, `wcf/cashflow_model
 - payroll, rent, loan payments in the weeks they fall; the Tet bonus once;
 - a P10-P90 band from the spread of past weekly flows.
 
+A second table, `account_cashflow_forecast`, holds what can be said from the **Bank A account alone** (last year's pattern repeated). `muc_du_lieu` on each case says which one applies: 98 customers in stock-holding trades (a quarter of them, drawn with a fixed seed) are `account`, the others `full`.
+
 ## 4. How good it is
 
-Run `python scripts/evaluate_forecast.py` and `python scripts/evaluate_decisions.py` (in `backend/`).
+Run `python scripts/evaluate_forecast.py`, `python scripts/evaluate_decisions.py` and `python scripts/evaluate_evidence.py` (in `backend/`). The first two tables assume shared receivables and bills.
 
 | Forecast, 600 companies | WAPE (lower is better) | First negative week ±1 | Need precision | Need recall | P10-P90 coverage |
 |---|---|---|---|---|---|
 | Rule: invoices on due dates | 0.747 | 65.6% | 100% | 95.2% | - |
-| Learned (our model) | **0.579** | **80.4%** | 99.8% | **99.0%** | 78.8% |
-| Learned, hold-out half (odd ids) | 0.597 | 77.0% | 99.5% | 99.5% | 78.3% |
+| Learned (our model) | **0.554** | **81.1%** | 99.8% | **99.0%** | 79.6% |
+| Learned, hold-out half (odd ids) | 0.573 | 78.0% | 99.5% | 99.5% | 79.1% |
 
 The band width was set on the even-numbered companies and checked on the odd-numbered ones.
 
 | Decisions, 600 companies | |
 |---|---|
-| Direction matches the hidden label | 79.5% |
+| Direction matches the hidden label | 81.0% |
 | Loan proposed to a company that should not borrow or must be verified first | **0.7%** (1 of 149) |
 | Company with a real need told it needs nothing | 1.2% |
-| Companies that should borrow and got a loan proposal | 81.2% |
+| Companies that should borrow and got a loan proposal | 82.2% |
+
+**What reading two papers adds.** 178 companies bought Tet stock on credit; 162 of them truly run short.
+
+| Known to the bank | Shortfall found | False alarms (16 not short) | First week right ±1, of those found | Size found, median share of the true shortfall |
+|---|---|---|---|---|
+| Bank A account only | 0% | 0% | - | - |
+| Account + the two largest Tet orders, confirmed | **80%** | 0% | 68% | 60% |
+| Receivables and bills shared | 98% | 12% (2 of 16) | 84% | 96% |
+
+Two orders tell the RM *that* and *when* cash runs short; the amount is still a low estimate, because the smaller orders stay unseen. The orders come from the generated bills, so this measures the value of the information, not the reading accuracy of SmartReader. SynthSME does not repeat last year's Tet purchases in the account history, so the account alone may do better in real life than the 0% here.
 
 Where it misses, and why we leave it: for most "a large buyer pays late" companies the label says "collect first", while the engine proposes factoring that buyer's invoices (also money from the same buyer, but credit). Both are defensible; the RM sees the collection action next to the loan. The targets in our proposal (first negative week ±1 at 85%, WAPE at 35%) are not reached yet: weekly flows carry noise the model cannot know.
 
@@ -73,4 +85,4 @@ Where it misses, and why we leave it: for most "a large buyer pays late" compani
 
 - The data is synthetic. Patterns are realistic by construction, not measured from a bank; the "verify first" signal in particular is cleaner than real life (declared revenue 1.6x the account).
 - The CIC group, collateral and credit papers stand for systems the pilot bank would connect.
-- The sample invoices (`backend/demo/documents/`) are generated PDFs for the SmartReader demo; each one matches an open receivable in the ledger.
+- The sample invoices (`backend/demo/documents/`) are generated PDFs for the SmartReader demo; the `demo_*` ones match an open receivable in the ledger, the two `tet_order_*` are supplier bills the bank has not seen (`SYN-SME-0540`), and `other_bank_*` is a statement of an account at another bank (`SYN-SME-0036`).

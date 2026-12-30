@@ -35,6 +35,8 @@ def prompts_md():
         L += [f"### `{k}` - {t['title']}", "", "```text", t["instruction"].strip(), "```", ""]
     L += ["### Reading the customer's constraints", "", "The model returns JSON only. `wcf/prefs.py: clean()` keeps the known keys and drops everything else; a rule-based parser always runs first, "
           "so this works offline too. The engine recomputes the recommendation; the model never picks the product.", "", "```text", prompts.CONSTRAINT_PROMPT.strip(), "```", ""]
+    L += ["### Reading the RM's note", "", "One call returns payment dates and loan wishes as JSON. `wcf/evidence/note.py: check()` drops any date whose number or quote is not in the note; `prefs.clean()` filters the wishes. "
+          "The rule-based reader always runs, so this works offline. Everything found waits for the RM's confirmation.", "", "```text", prompts.NOTE_PROMPT.strip(), "```", ""]
     L += ["## Message layout", "", "1. system: system prompt", "2. user: first few-shot example, a customer letter (below)", "3. assistant: first few-shot answer",
           "4. user: second few-shot example, an RM question that tries to override the rules (below)", "5. assistant: second few-shot answer, the refusal",
           "6. user: `TASK`, task instruction, the masked CONTEXT as JSON in `<context_json>`, optional RM question in `<rm_question>`", "",
@@ -88,8 +90,9 @@ def params_md():
 
 def testing_md():
     cases = [
-        ("SYN-SME-0040", "Short of cash before Tet, several alternatives (market)"),
-        ("SYN-SME-0104", "Advice within Bank A only"),
+        ("SYN-SME-0540", "Only the Bank A account is known: ask for the supplier orders first"),
+        ("SYN-SME-0040", "Short of cash before Tet, several alternatives"),
+        ("SYN-SME-0104", "Short of cash before Tet, secured overdraft"),
         ("SYN-SME-0014", "Borrowing not appropriate: operating losses"),
         ("SYN-SME-0036", "Figures do not reconcile: verify first"),
         ("SYN-SME-0130", "Household pharmacy distributor, self-declared records"),
@@ -117,6 +120,15 @@ def testing_md():
         L += [f"Decisions: direction matches the hidden label in {dc['direction_match']:.1%} of companies; a loan was proposed to "
               f"{dc['unsafe_lending_rate']:.1%} of the companies that should not borrow or must be verified first; "
               f"{dc['missed_need_rate']:.1%} of companies with a real need were told they need nothing.", ""]
+    if (rep / "evidence_summary.json").exists():
+        e = json.loads((rep / "evidence_summary.json").read_text())["with_tet_orders"]
+        n = e["account"]
+        L += [f"What two supplier orders add (`python scripts/evaluate_evidence.py`): {n['companies']} companies buy Tet stock on credit, {n['short_of_cash']} of them truly run short.", "",
+              "| Known to the bank | Shortfall found | False alarms | First week right ±1, of those found | Size found (median share of the true shortfall) |", "|---|---|---|---|---|"]
+        pc = lambda x: "-" if x is None else f"{x:.0%}"  # noqa: E731
+        L += [f"| {name} | {pc(e[k]['found'])} | {pc(e[k]['false_alarms'])} of {e[k]['not_short']} | {pc(e[k]['week_within_1'])} | {pc(e[k]['median_share_of_true_shortfall'])} |"
+              for k, name in (("account", "Bank A account only"), ("orders", "Account + the two largest Tet orders"), ("full", "Receivables and bills shared"))]
+        L += ["", "The orders are taken from the generated bills, so this measures what the information is worth, not how well SmartReader reads.", ""]
     for sid, title in cases:
         r = run_case(sid)
         f, rec, an = r["forecast"], r["recommendation"], r["analysis"]

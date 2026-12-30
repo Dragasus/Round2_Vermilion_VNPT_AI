@@ -1,0 +1,82 @@
+{# The evidence step: which paper to ask for, what AI read (waiting for the RM), what the RM confirmed and what it changed.
+   Data from backend/api/evidence_routes.py panel(). Nothing here reaches the forecast before "Confirm". #}
+{% set url = url_for('evidence_decide', sme_id=r.sme_id) %}
+<section class="blk papers" id="papers" aria-label="Papers and notes"><span id="documents" class="anchor"></span>
+  <header class="blk-h"><h3>Papers and notes</h3>
+    <span class="lvl lvl-{{ ev.level }}">{{ 'Bank A account only' if ev.level == 'account' else 'Receivables and bills shared' }}</span></header>
+
+  {% if ev.wanted %}<ul class="want">{% for w in ev.wanted %}<li><b>Ask for: {{ w.title }}</b><p>{{ w.why }}</p>
+    {% if w.code == 'orders' %}<form method="post" action="{{ url }}">{{ csrf_field() }}<button class="linkish" name="action" value="no_orders">The customer has no stock bought on credit</button></form>{% endif %}</li>{% endfor %}</ul>
+  {% elif not ev.facts and not ev.proposals %}<p class="muted">No paper is needed for this forecast. Add one if the customer mentions a payment that is not in it.</p>{% endif %}
+
+  {% if ev.wanted %}{% include "_intake.html" %}{% endif %}
+  {% if doc_error %}<p class="err" role="alert">{{ doc_error }}</p>{% endif %}
+  {% if voice_error %}<p class="err" role="alert">{{ voice_error }}</p>{% endif %}
+  {% if notice == 'note' %}<p class="alert">No payment date or loan wish was found in the note. Try: “Nhà cung cấp đồng ý cho lùi 15 ngày” or “Người mua hẹn 20/1 mới trả”.</p>{% endif %}
+
+  {% if ev.proposals %}<h4>Read by AI, waiting for you</h4>
+  <ul class="props">{% for p in ev.proposals %}<li>
+    <form method="post" action="{{ url }}">{{ csrf_field() }}<input type="hidden" name="id" value="{{ p.id }}">
+      {% if p.kind in ('payable', 'receivable') %}
+        <p><b>{{ 'Bill to pay' if p.kind == 'payable' else 'Invoice to collect' }}</b>, {{ p.party }}{% if p.issued %}, issued {{ p.issued|d }}{% endif %}</p>
+        <div class="pf"><label>Amount (VND)<input name="amount" inputmode="numeric" value="{{ '{:,.0f}'.format(p.amount) }}" required></label>
+          <label>{{ 'Pay on' if p.kind == 'payable' else 'Expected on' }}<input type="date" name="date" value="{{ p.date or '' }}" min="{{ ev.min }}" max="{{ date_max }}" required></label></div>
+        <label class="chk"><input type="checkbox" name="extra" {% if p.extra %}checked{% endif %}> Comes on top of the usual {{ 'payments' if p.kind == 'payable' else 'receipts' }}{% if p.why %} <small class="muted">({{ p.why|lcap }})</small>{% endif %}</label>
+        {% if p.season %}<label class="chk"><input type="checkbox" name="stock" {% if p.stock %}checked{% endif %}> Stock for Tet: expect its sales before Tet</label>{% endif %}
+        <small class="muted">{{ 'The customer gave this payment date: check it against the paper.' if p.date else 'The invoice does not state the payment date in a form the reader returns: take it from the paper or ask the customer.' }}{% if p.review %} Check these fields: {{ p.review|join(', ')|replace('_', ' ') }}.{% endif %}</small>
+      {% elif p.kind == 'other_receipts' %}
+        <p><b>Buyer receipts at another bank</b>, {{ p.first|d }} to {{ p.last|d }}, {{ p.lines }} lines of money in</p>
+        <div class="pf"><label>Buyer receipts (VND)<input name="amount" inputmode="numeric" value="{{ '{:,.0f}'.format(p.amount) }}" required></label></div>
+        <small class="muted">Left out as not sales: {{ p.left_out|vnd }} (own transfers, loans, refunds).{% if p.unread %} {{ p.unread }} lines could not be read.{% endif %} Confirm only if the account belongs to this business. It changes the revenue check, not the forecast.</small>
+      {% elif p.kind == 'move' %}
+        <p><b>{{ 'Supplier: new payment date' if p.side == 'supplier' else 'Buyer: new payment date' }}</b></p><p class="quote">“{{ p.quote }}”</p>
+        {% if ev['items'][p.side] %}<div class="pf"><label>Which {{ 'bill' if p.side == 'supplier' else 'invoice' }}?<select name="item">{% for i in ev['items'][p.side] %}<option value="{{ i.id }}" {% if i.id == p.item %}selected{% endif %}>{{ i.amount|vnd }}, {{ i.date|d }}, {{ i.who }}</option>{% endfor %}</select></label>
+          <label>New date<input type="date" name="date" value="{{ p.date or '' }}" min="{{ ev.min }}" max="{{ date_max }}" required></label></div>
+        {% else %}<small class="muted">No {{ 'bill' if p.side == 'supplier' else 'invoice' }} is on file yet. Add the paper first, then note the date again.</small>{% endif %}
+      {% else %}
+        <p><b>What the customer wants from a loan</b>: {{ p.text|join('; ') }}</p>
+      {% endif %}
+      <div class="inline">{% if p.kind != 'move' or ev['items'][p.side] %}<button class="primary" name="action" value="confirm">Confirm and recalculate</button>{% endif %}
+        <button class="quiet" name="action" value="reject" formnovalidate>Reject</button>
+        <small class="muted">From {{ p.source }}{% if p.by and 'link' in p.by %}, sent by the customer{% endif %}{% if p.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}</small></div>
+    </form></li>{% endfor %}</ul>{% endif %}
+
+  {% if ev.facts %}<h4>Confirmed</h4>
+  <ul class="facts">{% for f in ev.facts %}<li><span>{{ f.text }}. <small class="muted">From {{ f.source }}.</small></span>
+    <form method="post" action="{{ url }}">{{ csrf_field() }}<input type="hidden" name="id" value="{{ f.id }}"><button class="linkish" name="action" value="remove">Remove</button></form></li>{% endfor %}</ul>
+  {% if ev.rows %}<div class="split pchg">
+    {% if ev.chart %}<div>{{ balance_chart(ev.chart, show_buffer=true) }}</div>{% endif %}
+    <div class="scroll"><table class="tbl small sens-tbl"><tr><th></th><th>Before the papers</th><th>With them</th></tr>
+      {% for row in ev.rows %}<tr class="{{ 'chg' if row.diff }}"><td>{{ row.label }}</td><td>{{ row.base }}</td><td>{{ row.new }}</td></tr>{% endfor %}</table></div></div>{% endif %}{% endif %}
+
+  <details class="addp" {% if ev.wanted and not ev.proposals %}open{% endif %}><summary>Add a paper or a note</summary>
+    <div class="addg">
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('vnpt_document', sme_id=r.sme_id) }}">{{ csrf_field() }}
+        <label for="pfile">Paper <span class="tag">VNPT SmartReader</span>{% if vnpt.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}</label>
+        {% if vnpt.services.smartreader %}
+        <select name="kind" aria-label="Type of paper"><option value="invoice">Supplier or sales invoice</option><option value="statement" {% if ev.wanted and ev.wanted[0].upload == 'statement' %}selected{% endif %}>Statement of another bank, 12 months</option></select>
+        <span class="inline"><input id="pfile" type="file" name="file" accept="application/pdf,image/*" class="grow" required><button>Read</button></span>
+        <small class="muted">PDF or photo, up to 10 MB. Sent to VNPT for this request only and not kept.</small>
+        {% else %}<small class="muted">SmartReader is not configured on this server (no VNPT keys).</small>{% endif %}
+      </form>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('vnpt_voice', sme_id=r.sme_id) }}" class="voice" data-voice>{{ csrf_field() }}
+        <label for="vfile">Your note after the visit, spoken <span class="tag">VNPT SmartVoice</span>{% if vnpt.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}</label>
+        {% if vnpt.services.smartvoice %}<span class="inline"><input id="vfile" type="file" name="audio" accept="audio/*" class="grow" required>
+          <button type="button" class="quiet" data-rec hidden>Record</button><button>Transcribe</button></span>
+        <small class="muted" data-rec-status>Vietnamese speech, up to 10 MB. Say who pays whom and when, and what the customer wants from a loan.</small>
+        {% else %}<small class="muted">SmartVoice is not configured on this server (no VNPT keys).</small>{% endif %}
+        {% if st.voice %}<small class="muted">Last voice note{% if st.voice.mode == 'mock' %} (MOCK){% endif %}: “{{ st.voice.text }}”</small>{% endif %}
+      </form>
+      <form method="post" action="{{ url_for('evidence_note', sme_id=r.sme_id) }}">{{ csrf_field() }}
+        <label for="ntext">Or typed</label>
+        <span class="inline"><input id="ntext" name="text" class="grow" maxlength="1000" placeholder="Nhà cung cấp cho lùi 15 ngày, không thế chấp nhà"><button>Read note</button></span></form>
+    </div>
+  </details>
+
+  {% if st.documents %}<details class="addp"><summary>Papers read so far ({{ st.documents|length }})</summary>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Invoice</th><th>Date</th><th class="num">Total</th><th>Seller → buyer</th><th>Ledger check</th></tr></thead><tbody>
+      {% for d in st.documents|reverse %}<tr><td>{{ d.number or '—' }}{% if d.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}<br><small class="muted">{{ d.file }}</small></td>
+        <td class="nw">{{ d.date|d if d.date else '—' }}</td><td class="num">{{ d.total|vnd if d.total is not none else '—' }}</td>
+        <td>{{ d.seller or '—' }} → {{ d.buyer or '—' }}</td><td class="{{ 'ok' if d.match.status == 'matched' else 'warn' }}">{{ d.match.text }}</td></tr>{% endfor %}
+    </tbody></table></div></details>{% endif %}
+</section>

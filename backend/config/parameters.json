@@ -257,6 +257,14 @@
   "value": 8,
   "rationale": "Morning radar: weeks 3-8 = schedule a consultation; later = monitor."
  },
+ "advice_scope": {
+  "value": "bank_a",
+  "rationale": "bank_a: every customer is advised on Bank A products only, because Bank A pays for the tool; before this, half of the financing plans sent the customer to another lender. market: use the scope stored on each case (neutral comparison across lenders)."
+ },
+ "tet_stock_window_days": {
+  "value": 70,
+  "rationale": "Ask for stock orders in the 10 weeks before Tet: with 30-60 day supplier terms, the bills for Tet stock are running in this window. Team assumption."
+ },
  "revenue_mismatch_verify": {
   "value": 0.35,
   "rationale": "If buyer receipts through the bank account differ from the reported 12-month revenue by more than 35%, the figures must be verified before any lending decision (team threshold; the 25% warning D04 stays as a softer flag)."

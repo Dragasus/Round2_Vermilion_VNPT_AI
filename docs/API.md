@@ -6,7 +6,7 @@ Two layers, both served by the backend (`backend/api/app.py`). The frontend forw
 
 | Header | Value |
 |---|---|
-| `X-RM` | the RM code (`RM001`...). Required except on `/healthz`, `/api/meta`, `/api/rm/new` and `/khach/<token>` |
+| `X-RM` | the RM code (`RM001`...). Required except on `/healthz`, `/api/meta`, `/api/rm/new`, `/khach/<token>` and `/ho-so/<token>` |
 | `X-Service-Token` | `BACKEND_SERVICE_TOKEN`. Required on every call when the variable is set (always on Render) |
 
 From a browser, call the frontend instead: the same paths work with the signed `rm` cookie, and the frontend adds both headers. JSON bodies must be sent as `application/json` (415 otherwise). Errors are `{"error": "..."}` with the HTTP status.
@@ -58,12 +58,21 @@ with the header `X-Page-Model: 1`. Dates are `{"$d": ...}` / `{"$dt": ...}`, pre
 | GET | `/` | portfolio: radar, call list, search, demo cases |
 | GET | `/case/{id}` | consent page (with eKYC) until consent is recorded, then the case workspace |
 | POST | `/case/{id}/consent` | form: `cic=on`, `data=on` |
-| POST | `/case/{id}/ekyc` | multipart: `front`, `back`, `selfie` (images, 10 MB each at most) → VNPT eKYC |
-| POST | `/case/{id}/document` | multipart: `file` (PDF/JPG/PNG/HEIC) → VNPT SmartReader VAT invoice → ledger match |
-| POST | `/case/{id}/voice` | multipart: `audio` (WAV/MP3/M4A/OGG/WEBM/FLAC/AAC) → VNPT SmartVoice → constraints |
+| POST | `/case/{id}/ekyc` | multipart: `front`, `back`, `selfie` (images, 10 MB each at most), optional `registration` (PDF or image) → VNPT eKYC, and whether the person is the legal representative |
+| POST | `/case/{id}/document` | multipart: `kind` = `invoice` or `statement`, `file` (PDF/JPG/PNG/HEIC) → VNPT SmartReader → ledger match, then a proposal |
+| POST | `/case/{id}/voice` | multipart: `audio` (WAV/MP3/M4A/OGG/WEBM/FLAC/AAC) → VNPT SmartVoice → proposed payment dates and loan wishes |
+| POST | `/case/{id}/note` | form: `text` (1,000 characters at most) → the same proposals from a typed note |
+| POST | `/case/{id}/evidence` | form: `action` = `confirm` / `reject` / `remove` / `no_orders`, `id`; to confirm: `date`, `amount`, `item`, `extra=on`, `stock=on`. The engine recomputes and an earlier approval is withdrawn |
 | POST | `/case/{id}/whatif`, `/today`, `/constraints`, `/stress`, `/draft`, `/review` | RM tools on the case |
 | GET | `/case/{id}/profile`, `/case/{id}/customer` | profile and data; preview of the customer page |
 | GET | `/khach/{token}` | the customer's own page (approved advice only) |
+| POST | `/khach/{token}/phan-hoi` | the owner's answer: `answer` = `proceed` / `call` / `not_now` |
+| POST | `/case/{id}/intake` | opens a submission link for the owner (14 days); a new link closes the earlier one |
+| GET | `/ho-so/{token}` | the owner's submission page, in Vietnamese; no forecast on it |
+| POST | `/ho-so/{token}/{step}` | `dong-y` (form: `face`, `data`, `cic`), `xac-thuc` (multipart: `front`, `back`, `selfie`, `registration`; 5 attempts), `giay-to` (multipart: `kind`, `file`, `due`; 10 papers), `gui` |
+| GET | `/inbox` | files and answers from customers; POST `/case/{id}/reply-seen` marks an answer as handled |
+| GET | `/summary` | `q` = one customer, `who=mine` = this RM's cases; eligibility, this week, this month, run history |
+| POST | `/runs` | recalculates the portfolio now |
 | GET | `/flags`, `/audit`, `/flags.csv`, `/feedback.csv` | follow-up, log, exports |
 
 ## VNPT AI calls made by the backend

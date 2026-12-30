@@ -100,7 +100,7 @@ def _give_rm():
     return rm
 
 
-PUBLIC = (None, "static", "customer_public", "login", "healthz")
+PUBLIC = (None, "static", "customer_public", "intake_page", "intake_step", "owner_reply", "login", "healthz")
 
 
 @app.before_request
@@ -165,7 +165,7 @@ def _defaults():
     """Pages the frontend renders by itself (sign-in, errors) have no page model: neutral values for the frame.
     A page model from the backend overrides all of them."""
     return {"current_rm": current_rm(), "llm": {"provider": "offline"}, "llm_label": "", "open_flags": 0, "DISCLAIMER": "",
-            "vnpt": {"mode": "live", "services": {}, "names": {}}, "_meta": {}, "_revealed": {}}
+            "inbox_n": 0, "vnpt": {"mode": "live", "services": {}, "names": {}}, "_meta": {}, "_revealed": {}}
 
 
 def _path_only(loc):
@@ -185,6 +185,8 @@ PAGES = [  # (rule, endpoint, methods): the same paths and endpoint names as the
     ("/case/<sme_id>/ekyc", "vnpt_ekyc", ["POST"]),
     ("/case/<sme_id>/document", "vnpt_document", ["POST"]),
     ("/case/<sme_id>/voice", "vnpt_voice", ["POST"]),
+    ("/case/<sme_id>/note", "evidence_note", ["POST"]),
+    ("/case/<sme_id>/evidence", "evidence_decide", ["POST"]),
     ("/case/<sme_id>/whatif", "whatif", ["POST"]),
     ("/case/<sme_id>/today", "set_today", ["POST"]),
     ("/case/<sme_id>/constraints", "constraints", ["POST"]),
@@ -195,6 +197,14 @@ PAGES = [  # (rule, endpoint, methods): the same paths and endpoint names as the
     ("/case/<sme_id>/customer", "customer_preview", ["GET"]),
     ("/bulk/review", "bulk_review_form", ["POST"]),
     ("/khach/<token>", "customer_public", ["GET"]),
+    ("/khach/<token>/phan-hoi", "owner_reply", ["POST"]),
+    ("/ho-so/<token>", "intake_page", ["GET"]),
+    ("/ho-so/<token>/<step>", "intake_step", ["POST"]),
+    ("/case/<sme_id>/intake", "intake_create", ["POST"]),
+    ("/case/<sme_id>/reply-seen", "reply_seen", ["POST"]),
+    ("/inbox", "inbox_page", ["GET"]),
+    ("/summary", "summary_page", ["GET"]),
+    ("/runs", "run_now", ["POST"]),
     ("/flags", "flags_page", ["GET"]),
     ("/flags.csv", "flags_csv", ["GET"]),
     ("/feedback.csv", "feedback_csv", ["GET"]),

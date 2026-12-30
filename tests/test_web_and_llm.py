@@ -529,7 +529,7 @@ def test_only_an_rm_can_reveal_a_log_line_and_the_reveal_is_logged(agreed):
 
 
 # ---------------------------------------------------------------- structured feedback from each decision
-def test_each_decision_keeps_structured_feedback(agreed):
+def test_each_decision_keeps_structured_feedback(agreed, market):
     from wcf import audit, review
     agreed.post("/api/cases/SYN-SME-0104/review", json={"status": "approved"})
     fb = audit.get_state("SYN-SME-0104")["review"]["feedback"]
@@ -699,7 +699,7 @@ def test_prompt_document_lists_both_few_shot_examples():
 
 
 @pytest.mark.parametrize("sme", ["SYN-SME-0006", "SYN-SME-0043"])
-def test_case_opens_when_no_hostbank_product_qualifies(client, sme):
+def test_case_opens_when_no_hostbank_product_qualifies(client, market, sme):
     """An ineligible product has no amount or cost; the row shows why it is blocked instead."""
     client.post(f"/api/cases/{sme}/consent", json={"cic": True, "data_sharing": True})
     for page in ("", "/profile", "/customer"):

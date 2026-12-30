@@ -1,13 +1,16 @@
 """VNPT AI services on the case:
 
-  eKYC        consent step: the owner's ID card (front, back) and a selfie -> real card, live face, same person
-  SmartReader a VAT invoice (PDF or photo) -> fields -> matched against the customer's receivables or payables
-  SmartVoice  the customer's voice note -> text -> the same constraint reader as the typed box
+  eKYC        consent step: the owner's ID card (front, back) and a selfie -> real card, live face, same person; with the
+              business registration (SmartReader), also whether this person is the legal representative
+  SmartReader a supplier or sales invoice, or another bank's statement -> a proposed fact for the forecast
+  SmartVoice  the RM's voice note after a visit -> text -> proposed payment dates and loan wishes
   SmartBot    the language model behind the assistant (wcf/agent/llm.py, WCF_LLM_PROVIDER=smartbot)
 
 Keys come from the environment only (docs/VNPT_API.md). With a service's keys missing, its form says so and
 nothing is called. VNPT_MODE=mock answers from canned results, labelled MOCK on screen, for rehearsals when
 the quota is used up: never for a real customer.
+
+What is read stays a proposal until the RM confirms it (api/evidence_routes.py): no VNPT answer changes a figure by itself.
 
 Personal data: ID images, selfies and audio are read into memory, sent to VNPT and dropped; nothing is written
 to disk. Only a masked summary (name and ID number partly hidden, pass/fail flags) is kept on the case.
@@ -26,12 +29,16 @@ from vnpt_ai.base import VNPTError
 from vnpt_ai.config import MissingCredentials, load_creds, smartbot_bot_id
 from vnpt_ai.parsers import invoice_to_record
 from wcf import audit, fmt, pii
-from wcf import prefs as PR
-from wcf.agent.agent import read_constraints
+from wcf.i18n_data import HOUSEHOLD
 from wcf.data import repo
+from wcf.evidence import statement as STMT
 from wcf.params import ROOT
 
+from . import evidence_routes as ER
+
 UPLOADS = {"vnpt_ekyc", "vnpt_document", "vnpt_voice"}
+MOCK_NOTE = "Nhà cung cấp đồng ý cho lùi 15 ngày. Anh chủ cần có tiền trong vòng 9 ngày."
+READ_ERRORS = (ValueError, MissingCredentials, VNPTError)
 MAX_FILE = 10 * 1024 * 1024
 IMAGE = {"image/jpeg", "image/png", "image/heic", "image/heif", "image/webp"}
 DOC = IMAGE | {"application/pdf"}
@@ -125,7 +132,7 @@ def _truth():
 def _mock_invoice(name):
     d = _truth().get(name)
     if not d or d.get("type") != "invoice":
-        raise ValueError("MOCK mode only knows the sample invoices in data/synthsme/documents (e.g. demo_SYN-SME-0040_1.pdf)")
+        raise ValueError("MOCK mode only knows the sample invoices in demo/documents (e.g. tet_order_SYN-SME-0540_1.pdf)")
     vnd = lambda x: f"{x:,.0f}".replace(",", ".") + " VND"  # noqa: E731 - SmartReader writes amounts this way
     return {"invoice_number": d["number"], "serial": "1C26TSY", "issued_date": date.fromisoformat(d["date"]).strftime("%d/%m/%Y"),
             "seller_name": d["seller"], "seller_tax_code": d["seller_tax_code"], "buyer_company_name": d["buyer"],
@@ -136,11 +143,40 @@ def _mock_invoice(name):
                         "amount": [vnd(i["amount"]) for i in d["items"]]}}
 
 
+def _mock_statement(name):
+    d = _truth().get(name)
+    if not d or d.get("type") != "other_bank_statement":
+        raise ValueError("MOCK mode only knows the sample statement other_bank_SYN-SME-0036.pdf in demo/documents")
+    vnd = lambda x: f"{x:,.0f}".replace(",", ".") if x else ""  # noqa: E731
+    return {"tables": [{"rows": [["Ngày", "Nội dung", "Ghi nợ (VND)", "Ghi có (VND)"]] + [[r[0], r[1], vnd(r[2]), vnd(r[3])] for r in d["rows"]]}]}
+
+
+def _representative(fields):
+    """The legal representative's name on a business or household registration. The field name differs between the two layouts."""
+    def walk(x, path=""):
+        if isinstance(x, dict) and "text" in x:
+            yield path, x["text"]
+        elif isinstance(x, dict):
+            for k, v in x.items():
+                yield from walk(v, f"{path}.{k}")
+        elif isinstance(x, list):
+            for v in x:
+                yield from walk(v, path)
+        else:
+            yield path, x
+    for path, v in walk(fields):
+        p = path.lower()
+        if "dai_dien" in p and ("ten" in p.rsplit(".", 1)[-1] or "name" in p) and isinstance(v, str) and v.strip():
+            return v.strip()
+    return None
+
+
 # ---------------------------------------------------------------- matching a read invoice against the ledger
 def match_invoice(sme_id, rec):
     """Which open receivable (the customer sold) or payable (the customer bought) this invoice is, if any.
     Same tax code on the right side, same issue date, amount within 0.5% or VND 1,000."""
-    case = repo().case(sme_id)
+    seen = ER.current_view(sme_id)
+    case = seen.case(sme_id)
     tax = str(case.ma_so_thue_gia_lap)
     total, day = rec.get("total_vnd"), rec.get("issue_date")
     if total is None:
@@ -151,7 +187,7 @@ def match_invoice(sme_id, rec):
         table, side, col_date = "accounts_payable", "bought by the customer", "ngay_hoa_don"
     else:
         return {"status": "other_party", "text": "Neither the seller's nor the buyer's tax code is this customer's"}
-    rows = repo().rows(table, sme_id)
+    rows = seen.rows(table, sme_id)
     near = rows[(rows.gia_tri_vnd - total).abs() <= max(1000.0, 0.005 * total)]
     if day:
         near = near[near[col_date].astype(str).str[:10] == day]
@@ -165,7 +201,80 @@ def match_invoice(sme_id, rec):
             "text": f"Matches {rid} ({who}), {fmt.vnd(float(r.gia_tri_vnd))}, {'still open' if r.con_lai_vnd > 0 else 'settled'}"}
 
 
-def register(app, *, page_model, result_for, case_or_404, needs_consent, save_scenario, back, err):
+# ---------------------------------------------------------------- shared by the RM's screens and the owner's link (api/intake_routes.py)
+def _mock_owner():
+    """Canned identity answers. The file name picks a failing case, so every branch can be rehearsed without an ID card."""
+    n = {k: (request.files[k].filename or "").lower() for k in ("front", "selfie", "registration") if k in request.files}
+    real, live, match = "fake" not in n.get("front", ""), "notlive" not in n.get("selfie", ""), "nomatch" not in n.get("selfie", "")
+    rep = (_truth().get(os.path.basename(request.files["registration"].filename)) or {}).get("representative", "NGUYEN VAN AN") if n.get("registration") else None
+    return {"passed": real and live and match, "name": "NGUYEN VAN AN", "id_number": "079200001234", "card_type": "CCCD chip (MOCK)", "card_is_real": real,
+            "face_is_live": live, "face_match": match, "face_prob": "0.97" if match else "0.21", "warnings": []}, rep
+
+
+def check_owner(sme_id):
+    """eKYC of the photos in this request, plus the representative's name on the registration. Keeps and returns a masked summary."""
+    try:
+        front = _file("front", IMAGE, "front of the ID card")
+        back_ = _file("back", IMAGE, "back of the ID card")
+        selfie = _file("selfie", IMAGE, "selfie")
+        reg = _file("registration", DOC, "business registration") if request.files.get("registration") and request.files["registration"].filename else None
+        checked_reg, rep = reg is not None, None
+        if mode() == "mock":
+            chk, rep = _mock_owner()
+        else:
+            r = _call(EKYC, "verify_owner", front, back_, selfie)
+            chk = {k: getattr(r, k) for k in ("passed", "name", "id_number", "card_type", "card_is_real", "face_is_live", "face_match", "face_prob", "warnings")}
+            if reg:
+                hkd = repo().case(sme_id).loai_hinh == HOUSEHOLD
+                rep = _representative(_call(SmartReader, "household_registration" if hkd else "business_registration", reg).fields)
+    except (ValueError, MissingCredentials, VNPTError) as e:
+        audit.log("ekyc_failed", sme_id, {"why": type(e).__name__})
+        raise
+    finally:
+        front = back_ = selfie = reg = None  # the images leave memory with the request
+    kept = {"passed": bool(chk["passed"]), "name": _mask_name(chk["name"]), "id": _mask_id(chk["id_number"]),
+            "card": chk.get("card_type"), "card_is_real": bool(chk["card_is_real"]), "face_is_live": bool(chk["face_is_live"]),
+            "face_match": bool(chk["face_match"]), "face_prob": chk.get("face_prob"), "warnings": list(chk.get("warnings") or [])[:5],
+            "representative": None if not checked_reg else "not_read" if not rep else "same" if STMT.plain(rep) == STMT.plain(chk["name"]) else "different",
+            "mode": mode(), "by": audit.who(), "ts": audit._now()}
+    audit.set_extra(sme_id, "ekyc", kept)
+    audit.log("ekyc_checked", sme_id, {k: kept[k] for k in ("passed", "card_is_real", "face_is_live", "face_match", "representative", "mode")})
+    return kept
+
+
+def read_paper(sme_id, kind, due=None):
+    """SmartReader on the file in this request -> a proposal for the RM. Returns what was read, in short. The forecast does not change here."""
+    try:
+        name, data = _file("file", DOC, "statement" if kind == "statement" else "invoice")
+        if kind == "statement":
+            fields = _mock_statement(name) if mode() == "mock" else _call(SmartReader, "scan_table", (name, data)).fields
+            got = STMT.read(fields)
+        else:
+            fields = _mock_invoice(name) if mode() == "mock" else _call(SmartReader, "vat_invoice", (name, data), details=True).fields
+            rec = invoice_to_record(fields)
+    except (ValueError, MissingCredentials, VNPTError) as e:
+        audit.log("document_failed", sme_id, {"why": type(e).__name__})
+        raise
+    if kind == "statement":
+        ER.propose_statement(sme_id, got, name, mode())
+        audit.log("document_read", sme_id, {"kind": "statement", "lines": got["lines"], "unread": got["unread"], "mode": mode()})
+        return {"kind": kind, "file": name, "amount": got["receipts"], "lines": got["lines"], "mode": mode(), "ts": audit._now()}
+    m = match_invoice(sme_id, rec)
+    ER.propose_invoice(sme_id, rec, m, name, mode(), due)
+    st = audit.get_state(sme_id)
+    docs = [d for d in (st.get("documents") or []) if d.get("number") != rec.get("invoice_number")][-19:]
+    docs.append({"file": name, "number": rec.get("invoice_number"), "date": rec.get("issue_date"), "total": rec.get("total_vnd"),
+                 "vat": rec.get("vat_vnd"), "seller": pii.Masker(sme_id).mask(rec.get("seller_name") or "") or None,
+                 "buyer": pii.Masker(sme_id).mask(rec.get("buyer_name") or "") or None, "lines": len(rec.get("lines") or []),
+                 "needs_review": rec.get("needs_review") or [], "sum_ok": rec.get("sum_check_ok"), "match": m,
+                 "mode": mode(), "by": audit.who(), "ts": audit._now()})
+    audit.set_extra(sme_id, "documents", docs)
+    audit.log("document_read", sme_id, {"number": rec.get("invoice_number"), "match": m["status"], "mode": mode()})
+    return {"kind": "invoice", "file": name, "number": rec.get("invoice_number"), "date": rec.get("issue_date"), "amount": rec.get("total_vnd"), "due": due,
+            "match": m["status"], "mode": mode(), "ts": audit._now()}
+
+
+def register(app, *, page_model, case_or_404, needs_consent, back):
     """Adds the VNPT routes to the backend app (called from api/app.py)."""
 
     @app.get("/api/vnpt/status")
@@ -177,27 +286,9 @@ def register(app, *, page_model, result_for, case_or_404, needs_consent, save_sc
         """Owner check at the consent step. The result helps the RM; consent is still recorded by the RM."""
         case_or_404(sme_id)
         try:
-            front = _file("front", IMAGE, "front of the ID card")
-            back_ = _file("back", IMAGE, "back of the ID card")
-            selfie = _file("selfie", IMAGE, "selfie")
-            if mode() == "mock":
-                chk = {"passed": True, "name": "NGUYEN VAN AN", "id_number": "079200001234", "card_type": "CCCD chip (MOCK)",
-                       "card_is_real": True, "face_is_live": True, "face_match": True, "face_prob": "0.97", "warnings": []}
-            else:
-                r = _call(EKYC, "verify_owner", front, back_, selfie)
-                chk = {k: getattr(r, k) for k in ("passed", "name", "id_number", "card_type", "card_is_real", "face_is_live",
-                                                  "face_match", "face_prob", "warnings")}
-        except (ValueError, MissingCredentials, VNPTError) as e:
-            audit.log("ekyc_failed", sme_id, {"why": type(e).__name__})
+            check_owner(sme_id)
+        except READ_ERRORS as e:
             return page_model("consent.html", sme_id=sme_id, st=audit.get_state(sme_id), ekyc_error=_error(e)), 422
-        finally:
-            front = back_ = selfie = None  # the images leave memory with the request
-        kept = {"passed": bool(chk["passed"]), "name": _mask_name(chk["name"]), "id": _mask_id(chk["id_number"]),
-                "card": chk.get("card_type"), "card_is_real": bool(chk["card_is_real"]), "face_is_live": bool(chk["face_is_live"]),
-                "face_match": bool(chk["face_match"]), "face_prob": chk.get("face_prob"), "warnings": list(chk.get("warnings") or [])[:5],
-                "mode": mode(), "by": audit.who(), "ts": audit._now()}
-        audit.set_extra(sme_id, "ekyc", kept)
-        audit.log("ekyc_checked", sme_id, {k: kept[k] for k in ("passed", "card_is_real", "face_is_live", "face_match", "mode")})
         return back_to_consent(sme_id)
 
     def back_to_consent(sme_id):
@@ -207,53 +298,35 @@ def register(app, *, page_model, result_for, case_or_404, needs_consent, save_sc
     @app.post("/case/<sme_id>/document", endpoint="vnpt_document")
     @needs_consent
     def document(sme_id):
-        """Read a VAT invoice and match it against the ledger. Evidence for the RM; the forecast is not changed."""
+        """Read an invoice or another bank's statement. The result waits for the RM; the forecast is not changed here."""
         try:
-            name, data = _file("file", DOC, "invoice")
-            fields = _mock_invoice(name) if mode() == "mock" else _call(SmartReader, "vat_invoice", (name, data), details=True).fields
-            rec = invoice_to_record(fields)
-        except (ValueError, MissingCredentials, VNPTError) as e:
-            audit.log("document_failed", sme_id, {"why": type(e).__name__})
-            return back(sme_id, "documents", doc_error=_error(e)[:300])
-        m = match_invoice(sme_id, rec)
-        st = audit.get_state(sme_id)
-        docs = [d for d in (st.get("documents") or []) if d.get("number") != rec.get("invoice_number")][-19:]
-        docs.append({"file": name, "number": rec.get("invoice_number"), "date": rec.get("issue_date"), "total": rec.get("total_vnd"),
-                     "vat": rec.get("vat_vnd"), "seller": pii.Masker(sme_id).mask(rec.get("seller_name") or "") or None,
-                     "buyer": pii.Masker(sme_id).mask(rec.get("buyer_name") or "") or None, "lines": len(rec.get("lines") or []),
-                     "needs_review": rec.get("needs_review") or [], "sum_ok": rec.get("sum_check_ok"), "match": m,
-                     "mode": mode(), "by": audit.who(), "ts": audit._now()})
-        audit.set_extra(sme_id, "documents", docs)
-        audit.log("document_read", sme_id, {"number": rec.get("invoice_number"), "match": m["status"], "mode": mode()})
-        return back(sme_id, "documents")
+            read_paper(sme_id, "statement" if request.form.get("kind") == "statement" else "invoice")
+        except READ_ERRORS as e:
+            return back(sme_id, "papers", doc_error=_error(e)[:300])
+        return back(sme_id, "papers")
 
     @app.post("/case/<sme_id>/voice", endpoint="vnpt_voice")
     @needs_consent
     def voice(sme_id):
-        """The customer's own words as audio -> text -> the constraint reader used by the typed box."""
+        """The RM's note after a visit, as audio -> text -> proposed payment dates and loan wishes, each confirmed by the RM."""
         try:
             name, data = _file("audio", AUDIO_EXT, "voice note")
             if mode() == "mock":
-                text, conf = "Tôi không muốn thế chấp nhà, cần có tiền trong vòng 9 ngày.", 0.93
+                text, conf = MOCK_NOTE, 0.93
             else:
                 t = _call(SmartVoice, "transcribe", (name, data))
                 text, conf = t.text, t.confidence
         except (ValueError, MissingCredentials, VNPTError) as e:
             audit.log("voice_failed", sme_id, {"why": type(e).__name__})
-            return back(sme_id, "top", voice_error=_error(e)[:300])
+            return back(sme_id, "papers", voice_error=_error(e)[:300])
         finally:
             data = None
-        text = (text or "").strip()[:500]
+        text = (text or "").strip()[:1000]
         if not text:
-            return back(sme_id, "top", voice_error="No speech was recognised in the recording")
-        got = read_constraints(text, sme_id, repo().case(sme_id))
-        audit.set_extra(sme_id, "voice", {"text": pii.Masker(sme_id).mask(text), "confidence": conf, "found": PR.describe(got["constraints"]),
+            return back(sme_id, "papers", voice_error="No speech was recognised in the recording")
+        found = ER.propose_note(sme_id, text, "voice note", mode())
+        audit.set_extra(sme_id, "voice", {"text": pii.Masker(sme_id).mask(text), "confidence": conf, "found": len(found),
                                           "mode": mode(), "by": audit.who(), "ts": audit._now()})
-        if not got["constraints"]:
-            return back(sme_id, "top", notice="constraints")
-        sc = dict(audit.get_scenario(sme_id))
-        sc["prefs"] = {**(sc.get("prefs") or {}), **got["constraints"]}
-        save_scenario(sme_id, sc, "Customer constraints changed (voice note)")
-        return back(sme_id, "top")
+        return back(sme_id, "papers", **({} if found else {"notice": "note"}))
 
     return app

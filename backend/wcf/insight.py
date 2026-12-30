@@ -20,6 +20,7 @@ NATURE_LABEL = {
     "keo_dai": "Persistent shortfall, no repayment source in sight",
     "chua_gap": "Shortfall is far off (after 13 weeks)",
     "khong_thieu": "No shortfall in 26 weeks",
+    "thieu_giay_to": "Not enough data yet (supplier orders not seen)",
 }
 
 
@@ -55,7 +56,9 @@ def nature(r):
     gm, ox = f["gross_margin"]["value"], f["opex_ratio"]["value"]
     ebitda, interest = cap["ebitda_12m"], cap["interest_12m"]
     d = rec["decision"]
-    if not pos["need"]:
+    if d == "can_hoi_giay_to":
+        kind = "thieu_giay_to"
+    elif not pos["need"]:
         kind = "khong_thieu"
     elif d == "khong_nen_vay_thieu_hut_co_cau" or rec.get("structural"):
         kind = "co_cau"
@@ -117,8 +120,9 @@ def nature(r):
               "hop_dong_lo": "Do not finance a loss-making contract; renegotiate or decline it",
               "keo_dai": "No short-term loan yet; find a repayment source first",
               "chua_gap": "Monitor; no need to borrow now",
+              "thieu_giay_to": "Ask for the largest supplier orders, then recalculate",
               "khong_thieu": "No financing needed"}[kind]
-    role = "Optimise financing" if kind == "tam_thoi" else ("No need to contact the customer" if kind in ("khong_thieu", "chua_gap") else "Prevent an unsuitable loan")
+    role = "Optimise financing" if kind == "tam_thoi" else "Find what is missing" if kind == "thieu_giay_to" else ("No need to contact the customer" if kind in ("khong_thieu", "chua_gap") else "Prevent an unsuitable loan")
     return {"kind": kind, "label": NATURE_LABEL[kind], "rows": rows, "advice": advice, "role": role,
             "temporary": kind == "tam_thoi", "insight": _insight(r, kind, big, plan, profitable)}
 
@@ -128,6 +132,9 @@ def _insight(r, kind, big, plan, profitable):
     labelled a proposal, never a credit decision."""
     pos, rec, an = r["forecast"], r["recommendation"], r["analysis"]
     cap = an["capacity"]
+    if kind == "thieu_giay_to":
+        return (f"The Bank A account alone keeps at least {fmt.vnd(pos['min_balance'])}, but stock bought on credit for Tet is not in it. "
+                "Do not tell the customer they have enough cash before seeing the largest supplier orders.")
     if kind == "khong_thieu":
         return f"The lowest balance in 26 weeks is still {fmt.vnd(pos['min_balance'])}, above the safety buffer of {fmt.vnd(pos['buffer'])}. No reason to offer a loan."
     if kind == "chua_gap":
@@ -315,6 +322,12 @@ def quality(r):
     add("Application against bank data", "bad" if any(codes[c]["severity"] == "high" for c in pc) else ("warn" if pc else "ok"),
         " ".join(codes[c]["text"] + "." for c in pc) if pc else "Revenue, credit lines, collateral and time in business in the application agree with monthly reports, statements and credit data.",
         "working_capital_cases; monthly_financials; bank_transactions; credit_file_items", codes_=pc)
+
+    # 5. how much of the books the bank has seen (wcf/evidence)
+    seen = next((c for c in ("D18", "D19") if c in codes), None)
+    if seen:
+        add("Books shared with the bank", "bad" if seen == "D18" else "warn", codes[seen]["text"] + ".",
+            "working_capital_cases.muc_du_lieu; account_cashflow_forecast; confirmed papers", codes_=[seen])
 
     n_bad = sum(x["status"] == "bad" for x in out)
     n_warn = sum(x["status"] == "warn" for x in out)

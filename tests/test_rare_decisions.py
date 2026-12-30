@@ -23,10 +23,10 @@ def _force(monkeypatch, edit):
     """Replace the `decide` that wcf.pipeline imported by name with one that edits its inputs first."""
     real = recommend.decide
 
-    def wrapper(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None):
+    def wrapper(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None, **kw):
         pos = dict(pos)
         edit(pos, products)  # products are edited in place: rank() writes 'gate' into these dicts
-        return real(repo, case, tb, pos, tm, products, ncs, analysis, prefs)
+        return real(repo, case, tb, pos, tm, products, ncs, analysis, prefs, **kw)
 
     monkeypatch.setattr(pipeline, "decide", wrapper)
 
@@ -63,7 +63,7 @@ def test_no_recovery_means_no_short_term_loan(agreed, monkeypatch):
     _check(agreed, "khong_nen_vay_ngan_han", False)
 
 
-def test_partial_cover_means_partial_financing_plus_owner_funds(agreed, monkeypatch):
+def test_partial_cover_means_partial_financing_plus_owner_funds(agreed, market, monkeypatch):
     def edit(pos, products):
         keep = next(r for r in products if r["code"] == "P-B-WC")
         for r in products:

@@ -100,8 +100,8 @@ def test_not_minding_collateral_is_not_a_refusal():
     assert not PR.parse_text("chào em, hôm nay trời đẹp")
 
 
-def test_customer_limit_changes_the_choice_and_says_what_is_missing():
-    r = run_case("SYN-SME-0040", {"prefs": {"no_collateral": True}}, extras=False)
+def test_customer_limit_changes_the_choice_and_says_what_is_missing(market):
+    r = market("SYN-SME-0040", {"prefs": {"no_collateral": True}}, extras=False)
     rec = r["recommendation"]
     assert all(o["code"] != "P-B-WC" for o in rec["ranked"])
     mb = next(o for o in r["options"]["products"] if o["code"] == "P-B-WC")

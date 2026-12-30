@@ -572,6 +572,6 @@
     const secs = Math.max(1, Math.round(all.length / ctx.sampleRate));
     const blob = wav(down(all, ctx.sampleRate, rate), rate); await ctx.close(); ctx = null;
     const dt = new DataTransfer(); dt.items.add(new File([blob], "voice-note.wav", { type: "audio/wav" })); input.files = dt.files;
-    btn.textContent = "Record again"; status.textContent = `Recorded ${secs} s. Press “Transcribe and apply”.`;
+    btn.textContent = "Record again"; status.textContent = `Recorded ${secs} s. Press “Transcribe”.`;
   });
 })();

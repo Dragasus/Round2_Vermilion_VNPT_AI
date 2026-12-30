@@ -12,6 +12,7 @@ Ranking method (documented in docs/PARAMETERS.md):
      again after the loan is repaid, or (b) the money arrives after the date needed.
   4. Ties: lower total cost, then faster disbursement.
 Decision rules:
+  - need = 0, but stock bills are unseen       -> can_hoi_giay_to (ask for the orders, wcf/evidence)
   - need = 0                                   -> khong_can_von
   - buyer receipts in the bank account differ from reported revenue by more than
     revenue_mismatch_verify (35%)               -> can_xac_minh_so_lieu (verify the figures first)
@@ -36,6 +37,7 @@ from .segment import is_focus
 
 DECISION_LABEL = {
     "khong_can_von": "No extra working capital needed",
+    "can_hoi_giay_to": "Ask for the supplier orders first: the account alone cannot show a shortage before Tet",
     "chua_can_vay_ngay": "No need to borrow now: the shortfall only appears after week 13",
     "khong_nen_vay_thieu_hut_co_cau": "Do not borrow: the shortfall comes from operating losses",
     "can_xac_minh_kha_nang_tra_no": "No new borrowing advised yet: verify the ability to repay",
@@ -49,7 +51,7 @@ DECISION_LABEL = {
 }
 
 
-NOT_LENDING = ("khong_can_von", "chua_can_vay_ngay", "khong_nen_vay_thieu_hut_co_cau", "khong_nen_vay_hop_dong_lo",
+NOT_LENDING = ("khong_can_von", "can_hoi_giay_to", "chua_can_vay_ngay", "khong_nen_vay_thieu_hut_co_cau", "khong_nen_vay_hop_dong_lo",
                "khong_nen_vay_ngan_han", "khong_du_dieu_kien_tin_dung", "can_xac_minh_kha_nang_tra_no", "khong_vay_dung_dem_ncc",
                "can_xac_minh_so_lieu")
 
@@ -301,7 +303,7 @@ def _benefit(tb, plan, amt, cost, gm):
     return {"gp_preserved": high, "gp_low": low, "cost": cost, "net": high - cost, "net_low": low - cost, "low_basis": basis}
 
 
-def _revenue_mismatch(case, analysis):
+def revenue_mismatch(case, analysis):
     """(reported revenue, bank receipts, relative gap) when the two disagree beyond the threshold, else None."""
     rv = float(case.doanh_thu_12_thang_vnd or 0)
     rc = float((analysis.get("cash_12m") or {}).get("receipts") or 0)
@@ -311,7 +313,7 @@ def _revenue_mismatch(case, analysis):
     return (rv, rc, gap) if gap > P("revenue_mismatch_verify") else None
 
 
-def decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None):
+def decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None, ask_orders=False):
     need = pos["need"]
     ranked = rank(products, tm, prefs, is_focus(case))
     cap = analysis["capacity"]
@@ -324,12 +326,16 @@ def decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs=None):
     full = [r for r in ranked if r["coverage"] >= P("coverage_full")]
     top = full[0] if full else (ranked[0] if ranked else None)
 
-    if need == 0:
+    if need == 0 and ask_orders:
+        rec["decision"] = "can_hoi_giay_to"
+        rec["reasons"].append("The Bank A account shows no shortfall, but this trade buys stock on credit before Tet and those bills are not in the account yet. "
+                              "One or two supplier orders are enough to recalculate.")
+    elif need == 0:
         rec["decision"] = "khong_can_von"
         rec["reasons"].append("The lowest forecast balance in 26 weeks stays above the safety buffer.")
-    elif _revenue_mismatch(case, analysis) is not None:
+    elif revenue_mismatch(case, analysis) is not None:
         rec["decision"] = "can_xac_minh_so_lieu"
-        rv, rc, gap = _revenue_mismatch(case, analysis)
+        rv, rc, gap = revenue_mismatch(case, analysis)
         rec["reasons"].append(f"Reported 12-month revenue is VND {num(rv)}, but buyer receipts through the account total VND {num(rc)} "
                               f"({pct(gap, 0)} apart). The forecast and any credit amount depend on these figures, so the RM should verify them "
                               "(tax returns, e-invoices, other accounts or cash sales) before proposing financing.")

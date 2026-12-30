@@ -5,13 +5,14 @@ from datetime import date
 from . import debt as DEBT
 from .analyze import analyze
 from .data import repo as default_repo
+from . import evidence as EV
 from .evaluate import evaluate_products, non_credit_options, timing
 from .forecast import cash_position, clean_stress, stress_forecast, week_dates
 from .params import P, eval_date
 from .planner import build_plan
 from .prefs import clean, describe
 from .story import money_gap
-from .recommend import conditional_advice, decide
+from .recommend import conditional_advice, decide, revenue_mismatch
 from .suppliers import negotiation
 from .trace import TraceBook
 from .unlock import price_documents
@@ -83,11 +84,20 @@ def _register_plan(tb, g):
     tb.add("gap_min_after", "Lowest balance after the plan", g["min_after"], formula="min B(k) after moving due dates, drawing and repaying")
 
 
-def run_case(sme_id, scenario=None, repo=None, extras=True):
-    """scenario = {"moves": [...], "as_of": "YYYY-MM-DD", "prefs": {...}}, all optional.
-    extras=False skips the closing plan and document pricing (faster for portfolio scans)."""
-    repo = repo or default_repo()
+def run_case(sme_id, scenario=None, repo=None, extras=True, level=None):
+    """scenario = {"moves": [...], "facts": [...], "as_of": "YYYY-MM-DD", "prefs": {...}}, all optional.
+    facts are what the RM confirmed from papers and notes (wcf/evidence); moves are the RM's what-if tries.
+    extras=False skips the closing plan and document pricing (faster for portfolio scans).
+    level="full" reads the shared ledgers whatever the customer's data level (accuracy checks only)."""
+    base = repo or default_repo()
     scenario = scenario or {}
+    given = scenario
+    facts = EV.clean(scenario.get("facts"))
+    level = level or EV.data_level(base.case(sme_id))
+    repo, agreed = EV.view(base, sme_id, facts, level)
+    if agreed:  # a what-if on the same bill replaces the confirmed date
+        tried = {m.get("item") for m in scenario.get("moves") or []}
+        scenario = {**scenario, "moves": [m for m in agreed if m["item"] not in tried] + list(scenario.get("moves") or [])}
     as_of, prefs = parse_as_of(scenario.get("as_of")), clean(scenario.get("prefs"))
     case = repo.case(sme_id)
     tb = TraceBook(sme_id)
@@ -98,16 +108,22 @@ def run_case(sme_id, scenario=None, repo=None, extras=True):
         if "buffer" in stress:
             case = case.copy()
             case["buffer_override"] = stress["buffer"]
-        scenario = {**scenario, "stress": stress}
+        scenario, given = {**scenario, "stress": stress}, {**given, "stress": stress}
     pos = cash_position(case, fc, scenario)
     base_pos = cash_position(case, fc) if scenario.get("moves") else pos
     tm = timing(case, pos, as_of, base_pos)
     analysis = analyze(repo, case, tb, pos, tm["needed_by"])
+    ask_orders = EV.needs_orders(case, level, facts)
+    if level == "account":
+        analysis["data_checks"].append({"code": "D18" if ask_orders else "D19", "severity": "high" if ask_orders else "medium", "facts": [], "text":
+            "The customer has not shared receivables and supplier bills. The forecast repeats last year's pattern of the Bank A account"
+            + (", so bills for Tet stock are missing: ask for the largest orders before relying on it" if ask_orders
+               else (" plus the papers you confirmed" if facts else "") + ", so other credit purchases may be missing")})
     _register_forecast(tb, pos, tm, stress)
     analysis["negotiation"] = negotiation(repo, case, tm["needed_by"]) if pos["need"] else None
     products = evaluate_products(repo, case, pos, tm, prefs)
     ncs = non_credit_options(repo, case, pos, tm, fc, analysis)
-    rec = decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs)
+    rec = decide(repo, case, tb, pos, tm, products, ncs, analysis, prefs, ask_orders=ask_orders)
     # banking views the reference forecast does not give: principal of existing loans, value for the bank (wcf/debt.py)
     analysis["debt_service"] = DEBT.rollover_stress(case, pos, rec, analysis, tb)
     rec["bank_value"] = DEBT.bank_value(case, rec, tb)
@@ -125,9 +141,11 @@ def run_case(sme_id, scenario=None, repo=None, extras=True):
                                "submit_by": plan["submit_by"], "start_by": plan["start_by"]})
         if gap_plan:
             _register_plan(tb, gap_plan)
+    mismatch = revenue_mismatch(case, analysis)
+    evidence = {"level": level, "facts": facts, "wanted": EV.wanted(case, level, facts, mismatch[2] if mismatch else None)}
     result = {
         "sme_id": sme_id, "case_alias": f"DN-{sme_id}",
-        "scope": case.pham_vi_tu_van, "scenario": scenario, "prefs": prefs, "prefs_text": describe(prefs), "as_of": as_of,
+        "scope": case.pham_vi_tu_van, "scenario": {**given, "facts": facts} if facts else given, "evidence": evidence, "prefs": prefs, "prefs_text": describe(prefs), "as_of": as_of,
         "analysis": analysis, "forecast": pos, "timing": tm,
         "options": {"products": products, "non_credit": ncs},
         "recommendation": rec, "gap_plan": gap_plan, "unlocks": unlocks,

@@ -58,6 +58,8 @@ _Generated from `config/parameters.json` and `config/documents.json`._
 | `turnaround_start_week` | 5 | Pricing or cost changes are assumed to start about one month after the review. |
 | `radar_urgent_weeks` | 2 | Morning radar: balance falls below the buffer within 2 weeks = call today. |
 | `radar_plan_weeks` | 8 | Morning radar: weeks 3-8 = schedule a consultation; later = monitor. |
+| `advice_scope` | bank_a | bank_a: every customer is advised on Bank A products only, because Bank A pays for the tool; before this, half of the financing plans sent the customer to another lender. market: use the scope stored on each case (neutral comparison across lenders). |
+| `tet_stock_window_days` | 70 | Ask for stock orders in the 10 weeks before Tet: with 30-60 day supplier terms, the bills for Tet stock are running in this window. Team assumption. |
 | `revenue_mismatch_verify` | 0.35 | If buyer receipts through the bank account differ from the reported 12-month revenue by more than 35%, the figures must be verified before any lending decision (team threshold; the 25% warning D04 stays as a softer flag). |
 
 ## Ranking and decision method
@@ -77,6 +79,7 @@ Ranking method (documented in docs/PARAMETERS.md):
      again after the loan is repaid, or (b) the money arrives after the date needed.
   4. Ties: lower total cost, then faster disbursement.
 Decision rules:
+  - need = 0, but stock bills are unseen       -> can_hoi_giay_to (ask for the orders, wcf/evidence)
   - need = 0                                   -> khong_can_von
   - buyer receipts in the bank account differ from reported revenue by more than
     revenue_mismatch_verify (35%)               -> can_xac_minh_so_lieu (verify the figures first)

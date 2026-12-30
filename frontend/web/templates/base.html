@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{% block lang %}en{% endblock %}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,6 +17,8 @@
     {{ brand() }}
     <nav class="menu" aria-label="Home">
       <a href="{{ url_for('index') }}"{% if request.endpoint=='index' %} aria-current="page"{% endif %}>Portfolio</a>
+      <a href="{{ url_for('inbox_page') }}"{% if request.endpoint=='inbox_page' %} aria-current="page"{% endif %}>From customers{% if inbox_n %} <span class="cnt">{{ inbox_n }}</span>{% endif %}</a>
+      <a href="{{ url_for('summary_page') }}"{% if request.endpoint=='summary_page' %} aria-current="page"{% endif %}>Results</a>
       <a href="{{ url_for('flags_page') }}"{% if request.endpoint=='flags_page' %} aria-current="page"{% endif %}>Flagged{% if open_flags %} <span class="cnt">{{ open_flags }}</span>{% endif %}</a>
       <a href="{{ url_for('audit_page') }}"{% if request.endpoint=='audit_page' and not request.args.get('case') %} aria-current="page"{% endif %}>Log</a>
     </nav>

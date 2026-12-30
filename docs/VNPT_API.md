@@ -33,6 +33,8 @@ Code tương ứng nằm trong `backend/vnpt_ai/` (client) và `backend/api/vnpt
 | Tóm tắt cuộc gọi | SmartVoice | `/eval-emotion-service/v1/conversation/summary` | `text`, `languageCode` | `summary` | `summarize()` |
 | Giải thích cho RM và chủ DN | SmartBot | `https://assistant-stream.vnpt.vn/v1/conversation` | `bot_id`, `sender_id`, `text`, `session_id`, `input_channel`, `metadata.button_variables`, `settings` | văn bản trong `card_data`; thẻ `chuyen_gdv` = chuyển người | `SmartBot.ask()` |
 
+eKYC và SmartReader chạy ở hai nơi: trang nộp hồ sơ của chủ DN (`/ho-so/<mã>`, UC1) và trang hồ sơ của RM. Cả hai gọi chung `check_owner()` và `read_paper()` trong `backend/api/vnpt_routes.py`. Dữ liệu dùng để thử eKYC: xem [USE_CASES.md](USE_CASES.md#dữ-liệu-cho-ekyc).
+
 Tất cả endpoint IDG dùng domain `https://api.idg.vnpt.vn`.
 
 ## 3. SmartReader → bảng dữ liệu của mình
@@ -94,14 +96,16 @@ Nguyên tắc của mình: con số do engine luật tính rồi đưa vào bi�
 3. SmartBot trả từng phần mới hay cả đoạn tích lũy trong mỗi sự kiện SSE (`ask()` xử lý được cả hai).
 4. `metadata` của SmartBot nhận object (theo Postman) hay chuỗi JSON (theo một ví dụ trong tài liệu). Client đang gửi object.
 5. Ảnh gửi SmartReader dùng `file_type` là "png"/"jpg" (theo upload) hay "image".
-6. Hóa đơn giả lập của SynthSME (khổ và bố cục tự vẽ) có được mô hình hóa đơn GTGT đọc tốt không. QA-02 đo việc này.
+6. Bảng sao kê từ `scan-table` trả về theo bố cục nào. `wcf/evidence/statement.py` đang nhận `rows` dạng danh sách hoặc ô có `text`; bố cục khác sẽ báo lỗi rõ chứ không đoán.
+7. Tên trường người đại diện trong `dang-ky-kinh-doanh` (app tìm trường có `dai_dien` và `ten`/`name`).
+8. Hóa đơn giả lập của SynthSME (khổ và bố cục tự vẽ) có được mô hình hóa đơn GTGT đọc tốt không. QA-02 đo việc này.
 
 ## 8. Chạy
 
 ```bash
 pip install -r requirements-dev.txt
 cp .env.example backend/.env   # điền key, không commit
-python -m pytest tests/test_vnpt_ai.py tests/test_vnpt_features.py   # 44 test VNPT AI (29 client + 15 tích hợp), không cần mạng hay key
+python -m pytest tests/test_vnpt_ai.py tests/test_vnpt_features.py tests/test_evidence.py   # 61 test, không cần mạng hay key
 # Đặt file mẫu của BTC vào samples/ rồi gọi thật từng dịch vụ:
 python backend/scripts/smoke_vnpt.py reader-invoice samples/hoa-don-gtgt_sample.pdf
 python backend/scripts/smoke_vnpt.py voice samples/eLabs-1.wav
@@ -113,9 +117,10 @@ python backend/scripts/smoke_vnpt.py ekyc front.jpg back.jpg selfie.jpg   # gi�
 
 | Màn hình | Đường dẫn backend | Dịch vụ | Giữ lại gì |
 |---|---|---|---|
-| Trang đồng ý, mục "1. Check the owner's identity" | `POST /case/{id}/ekyc` (front, back, selfie) | eKYC: OCR CCCD, thẻ thật, người thật, so khớp mặt | Chỉ bản tóm tắt đã che: tên che giữa, số CCCD che giữa, 3 cờ đạt/không. Ảnh không ghi xuống đĩa |
-| Tab Advice & review, mục "Documents read by AI" | `POST /case/{id}/document` (file) | SmartReader hóa đơn GTGT (`details=true`) | Số hóa đơn, ngày, tổng tiền, bên bán/mua (đã che), kết quả đối chiếu sổ công nợ, trường cần RM xác nhận |
-| Nút "Try a change", ô ghi âm | `POST /case/{id}/voice` (audio) | SmartVoice STT | Văn bản đã che, ràng buộc đọc được; áp vào kịch bản như ô gõ tay, rút phê duyệt cũ |
+| Trang đồng ý, mục "1. Check the owner's identity" | `POST /case/{id}/ekyc` (front, back, selfie, registration tùy chọn) | eKYC: OCR CCCD, thẻ thật, người thật, so khớp mặt; SmartReader đọc đăng ký kinh doanh để so tên người đại diện | Chỉ bản tóm tắt đã che: tên che giữa, số CCCD che giữa, 3 cờ đạt/không. Ảnh không ghi xuống đĩa |
+| Tab Overview, mục "Papers and notes" | `POST /case/{id}/document` (kind, file) | SmartReader hóa đơn GTGT (`details=true`) hoặc `scan-table` cho sao kê ngân hàng khác | Số hóa đơn, ngày, tổng tiền, bên bán/mua (đã che), kết quả đối chiếu sổ công nợ, trường cần RM xác nhận. Chứng từ chưa có trong sổ thành **đề xuất**; RM xác nhận thì dự báo mới đổi |
+| Tab Overview, ô ghi âm của RM | `POST /case/{id}/voice` (audio), `POST /case/{id}/note` (gõ tay) | SmartVoice STT, rồi SmartBot (hoặc bộ quy tắc) tách ngày trả tiền và mong muốn | Văn bản đã che và các đề xuất chờ RM xác nhận |
+| Nút Confirm / Reject / Remove | `POST /case/{id}/evidence` | | Dữ kiện đã xác nhận nằm trong kịch bản của ca; tính lại, rút phê duyệt cũ |
 | Trợ lý AI ở góc màn hình | `POST /api/cases/{id}/agent/{task}` | SmartBot (`WCF_LLM_PROVIDER=smartbot`) | Câu trả lời qua guard; lỗi hoặc thiếu key thì dùng narrator mẫu |
 | Trạng thái | `GET /api/vnpt/status` | | Tên dịch vụ nào đã cấu hình, không bao giờ trả key |
 

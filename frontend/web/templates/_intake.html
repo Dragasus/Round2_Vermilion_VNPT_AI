@@ -1,0 +1,11 @@
+{# UC1, the RM's side: open the owner's submission link and see how far the owner is. Needs sme_id, st. #}
+{% set k = (st or {}).intake %}
+<div class="intake" id="intake">
+  {% if k %}
+    <p><b>{% if k.submitted %}The customer sent the file on {{ k.submitted|d }} at {{ k.submitted[11:16] }}{% elif k.consent %}The customer has started and not sent the file yet{% else %}Waiting for the customer to open the link{% endif %}</b>{% if k.papers %}, {{ k.papers|length }} papers{% endif %}.</p>
+    <label for="ilink">Submission link, open until {{ k.expires|d }}</label>
+    <input id="ilink" class="copy" readonly value="{{ url_for('intake_page', token=k.token, _external=True) }}">
+    <small class="muted">Send it yourself by the channel the bank uses with this customer. Anyone with the link can send papers for this case.</small>
+  {% endif %}
+  <form method="post" action="{{ url_for('intake_create', sme_id=sme_id) }}">{{ csrf_field() }}<button class="{{ 'quiet' if k else 'primary' }}">{{ 'New link (closes this one)' if k else 'Create a link for the customer' }}</button></form>
+</div>

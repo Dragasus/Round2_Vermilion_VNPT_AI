@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{# UC3: one question, one answer. UC2's run history sits at the bottom so the reader can see how fresh the answers are. #}
+{% block title %}Questions and results{% endblock %}
+{% macro row(v) %}<tr><td data-l="Customer"><a href="{{ url_for('case_page', sme_id=v.sme_id) }}">{{ v.alias }}</a><small>{{ v.industry or '' }}</small></td><td data-l="Start by">{{ v.start_by|d if v.start_by else '–' }}</td><td data-l="Submit by"><b>{{ v.submit_by|d if v.submit_by else '–' }}</b></td><td data-l="Product">{{ v.product }}</td><td class="num" data-l="Amount">{{ v.amount|vnd }}</td><td data-l="Next">{{ v.next }}</td></tr>{% endmacro %}
+{% block body %}
+{% set trig = {'nightly': 'Nightly', 'rm': 'Asked by an RM', 'paper': 'Paper confirmed or removed', 'start': 'Baseline'} %}
+<header class="wb-page"><div><h1>Questions and results</h1><p>“Eligible” means the file can be submitted for assessment. It is not a credit decision.</p></div></header>
+
+<section class="pn" id="one"><header><h2>Is this customer eligible?</h2></header>
+  <form class="findbar" method="get" action="{{ url_for('summary_page') }}"><label class="q"><span>Customer code</span><input name="q" value="{{ q }}" placeholder="E.g. SME-0540" required></label><button class="primary">Check</button></form>
+  {% if one %}<div class="verdict v-{{ one.status }}"><h3>{{ one.alias }}: {{ one.label|lcap }}</h3>
+    {% if one.amount %}<p><b>{{ one.product }}</b>, {{ one.amount|vnd }}</p>{% endif %}
+    <p>{{ one.why }}</p><p><b>Next:</b> {{ one.next }}. <a href="{{ url_for('case_page', sme_id=one.sme_id) }}">Open the case</a></p></div>
+  {% elif q %}<p class="err">No customer has the code “{{ q }}”.</p>{% endif %}</section>
+
+<section class="pn" id="week"><header><h2>Who is eligible this week?</h2><span class="meta">Paperwork must start by {{ el.until|d }} to be on time</span></header>
+  {% if el.week or el.later %}<table class="dt cards-sm"><thead><tr><th>Customer</th><th>Start by</th><th>Submit by</th><th>Product</th><th class="num">Amount</th><th>Next</th></tr></thead><tbody>
+    {% for v in el.week %}{{ row(v) }}{% endfor %}{% if el.later %}<tr class="sep"><td colspan="6">Eligible, can start later</td></tr>{% for v in el.later %}{{ row(v) }}{% endfor %}{% endif %}</tbody></table>
+  {% else %}<p>No customer with recorded consent is eligible yet.</p>{% endif %}
+  {% if el.blocked %}<details class="more"><summary>{{ el.blocked|length }} customers with consent are not eligible, and why</summary><ul>{% for v in el.blocked %}<li><a href="{{ url_for('case_page', sme_id=v.sme_id) }}">{{ v.alias }}</a>: {{ v.why }}</li>{% endfor %}</ul></details>{% endif %}
+  <p><b>{{ el.prescreen_n }} more customers</b> run short within 8 weeks and pass the checks that need no consent, total need {{ el.prescreen_need|vnd }}. CIC and products are unknown until they consent. <a href="{{ url_for('index', group='goi_ngay') }}#calls">See who to call first</a></p></section>
+
+<section class="pn" id="kpi-month"><header><h2>How is this month?</h2><span class="meta">{{ kpi.month[5:] }}/{{ kpi.month[:4] }}, {{ 'my cases' if kpi.scope else 'all RMs' }} · <a href="{{ url_for('summary_page', who=none if mine else 'mine') }}#kpi-month">{{ 'Show all RMs' if mine else 'Show my cases' }}</a></span></header>
+  <dl class="kpis">{% for k in kpi.rows %}<div><dt>{{ k.label }}</dt><dd>{{ k.n }}</dd></div>{% endfor %}
+    <div><dt>Funding need in that advice</dt><dd>{{ kpi.need_approved|vnd }}</dd></div>
+    <div><dt>From file received to decision, median</dt><dd>{{ kpi.median_hours ~ ' hours' if kpi.median_hours is not none else 'No data yet' }}</dd></div></dl>
+  <p class="meta">Counted from the log, one per customer. No target is shown: the bank has not set one.</p></section>
+
+<section class="pn" id="runs"><header><h2>Background calculation</h2><form method="post" action="{{ url_for('run_now') }}">{{ csrf_field() }}<button class="quiet">Run now</button></form></header>
+  <p>The rules are fixed until the bank releases a new version. The figures are recalculated every night and after each confirmed paper.</p>
+  {% if runs %}<table class="dt cards-sm"><thead><tr><th>Run</th><th>Reason</th><th>Data as of</th><th>Rules version</th><th>What changed</th></tr></thead><tbody>
+    {% for r in runs %}<tr><td data-l="Run">{{ r.ts|d }} {{ r.ts[11:16] }}</td><td data-l="Reason">{{ trig[r.trigger] }}{% if r.sme_id %}, {{ alias(r.sme_id) }}{% endif %}</td><td data-l="Data as of">{{ r.as_of|d }}</td><td data-l="Rules">{{ r.rules }}</td>
+      <td data-l="Changed">{% if r.first %}First run, {{ r.customers }} customers{% elif r.moved %}{% for m in r.moved[:3] %}{{ alias(m.sme_id) }}: {{ names[m.from][0]|lcap }} → {{ names[m.to][0]|lcap }}{{ '; ' if not loop.last }}{% endfor %}{% if r.moved|length > 3 %} and {{ r.moved|length - 3 }} more{% endif %}{% elif r.changed %}{{ r.changed }} customers, same group{% else %}Nobody{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">No run is recorded yet.</p>{% endif %}</section>
+{% endblock %}

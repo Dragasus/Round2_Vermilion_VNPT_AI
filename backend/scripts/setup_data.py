@@ -24,7 +24,7 @@ if __name__ == "__main__":
     syn = ROOT / "data" / "synthsme"
     run("scripts/synthsme/generate.py", syn, "--seed", "2026", "--n", "600")
     try:
-        run("scripts/synthsme/documents.py", syn, syn / "documents", "--demo", ",".join(DEMO))
+        run("scripts/synthsme/documents.py", syn, syn / "documents", "--demo", ",".join(DEMO), "--orders", "SYN-SME-0540", "--other-bank", "SYN-SME-0036")
     except subprocess.CalledProcessError:
-        print("sample PDFs skipped (reportlab or the DejaVu font is missing); the app does not need them")
+        print("sample PDFs skipped (reportlab or a usable font is missing); the app does not need them")
     run("scripts/build_dataset.py", syn, ROOT / "data" / "engine")

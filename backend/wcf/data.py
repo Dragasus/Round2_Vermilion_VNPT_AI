@@ -13,7 +13,9 @@ import pandas as pd
 
 from .i18n_data import translate
 
-from .params import ROOT
+from .params import ROOT, P
+
+OPTIONAL_TABLES = {"account_cashflow_forecast": "weekly_cashflow_forecast"}  # absent in older builds: read as empty
 
 DEFAULT_DIR = ROOT / "data" / "engine"
 
@@ -63,12 +65,21 @@ class Repository:
             raise DatasetMissing(
                 f"Dataset not found under {self.dir}. Run: python scripts/setup_data.py")
         self.t = {name: self._load(name) for name in SMALL_TABLES}
+        for name, like in OPTIONAL_TABLES.items():
+            try:
+                self.t[name] = self._load(name)
+            except (OSError, sqlite3.Error, pd.errors.DatabaseError):
+                self.t[name] = self.t[like].iloc[0:0]
         self.cases = self.t["working_capital_cases"].set_index("sme_id", drop=False)
+        if P("advice_scope") == "bank_a":  # the bank that pays for the tool advises on its own products
+            self.cases["pham_vi_tu_van"] = "chi_ngan_hang"
+        if self.t["account_cashflow_forecast"].empty:
+            self.cases["muc_du_lieu"] = "full"
         self.products = self.t["financing_products"]
         self._idx = {}
         for name in ["weekly_cashflow_forecast", "accounts_receivable", "accounts_payable", "customers",
                      "bank_accounts", "recurring_expenses", "sales_orders", "monthly_financials",
-                     "credit_file_items"]:
+                     "credit_file_items", *OPTIONAL_TABLES]:
             self._idx[name] = {k: g for k, g in self.t[name].groupby("sme_id")}
 
     def _load(self, name):

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{# UC1 arrives here (files), UC4 comes back here (replies). #}
+{% block title %}From customers{% endblock %}
+{% block body %}
+<header class="wb-page"><div><h1>From customers</h1><p>Files to check and replies to answer, oldest first.</p></div></header>
+<section class="pn" id="files"><header><h2>Files to check</h2><span class="meta">{{ box.files|length }} waiting</span></header>
+  {% if box.files %}<table class="dt cards-sm"><thead><tr><th>Customer</th><th>Sent</th><th>Representative</th><th>Consent</th><th>Papers</th></tr></thead><tbody>
+  {% for f in box.files %}<tr><td data-l="Customer"><a href="{{ url_for('case_page', sme_id=f.sme_id) }}#{{ 'papers' if f.consent else 'ekyc' }}">{{ f.alias }}</a></td><td data-l="Sent">{{ f.ts|d }} {{ f.ts[11:16] }}</td>
+    <td data-l="Representative">{% if f.identity and f.representative == 'same' %}<span class="ok">Confirmed</span>{% elif f.identity %}<span class="err">{{ 'Name differs from the registration' if f.representative == 'different' else 'Compare with the registration' }}</span>{% else %}<span class="err">Identity not confirmed</span>{% endif %}</td>
+    <td data-l="Consent">{{ 'Given by the owner' if f.consent else 'Record after you check the identity' }}</td><td data-l="Papers">{{ f.papers }} sent, {{ f.waiting }} to confirm</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">No file is waiting. Open a customer and create a submission link to receive one.</p>{% endif %}</section>
+<section class="pn" id="replies"><header><h2>Replies to approved advice</h2><span class="meta">{{ box.replies|length }} to answer</span></header>
+  {% if box.replies %}<table class="dt cards-sm"><thead><tr><th>Customer</th><th>Received</th><th>Answer</th><th></th></tr></thead><tbody>
+  {% for r in box.replies %}<tr><td data-l="Customer"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ r.alias }}</a></td><td data-l="Received">{{ r.ts|d }} {{ r.ts[11:16] }}</td><td data-l="Answer"><b>{{ replies[r.answer] }}</b></td>
+    <td><form method="post" action="{{ url_for('reply_seen', sme_id=r.sme_id) }}">{{ csrf_field() }}<button class="quiet">Mark as handled</button></form></td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">No reply is waiting.</p>{% endif %}</section>
+{% if box.links %}<section class="pn" id="links"><header><h2>Links not used yet</h2><span class="meta">{{ box.links|length }} open</span></header>
+  <table class="dt cards-sm"><thead><tr><th>Customer</th><th>Link created</th><th>Open until</th><th>Progress</th></tr></thead><tbody>
+  {% for r in box.links %}<tr><td data-l="Customer"><a href="{{ url_for('case_page', sme_id=r.sme_id) }}">{{ r.alias }}</a></td><td data-l="Created">{{ r.ts|d }}, {{ rm_name(r.by) }}</td><td data-l="Open until">{{ r.expires|d }}</td><td data-l="Progress">{{ 'Started' if r.consent else 'Not opened' }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% endblock %}

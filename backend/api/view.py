@@ -24,6 +24,9 @@ def _dm(x):
 def answer(r):
     """Headline (the situation) and the line under it (the advice)."""
     pos, rec = r["forecast"], r["recommendation"]
+    if rec["decision"] == "can_hoi_giay_to":
+        return {"head": "Ask for the Tet stock orders before judging this customer's cash",
+                "sub": f"The Bank A account alone looks fine (lowest balance {fmt.vnd(pos['min_balance'])}), but stock bought on credit does not show there.", "tone": "stop"}
     if not pos["need"]:
         return {"head": "The customer has enough cash for the next 26 weeks", "sub": f"The lowest balance is still {fmt.vnd(pos['min_balance'])}. There is no need to offer a loan yet.", "tone": "ok"}
     start = _dm(pos["weeks"][(pos["first_negative_week"] or pos["first_below_buffer_week"]) - 1]["start"])

@@ -8,7 +8,9 @@ Who acts: the RM code in the X-RM header, sent by the frontend after it checked 
 With BACKEND_SERVICE_TOKEN set (always on Render), every call must carry it in X-Service-Token, so only the
 frontend can speak for an RM.
 
-Journey: morning radar -> choose case -> record consent (CIC + data, optional eKYC of the owner) -> Analyze /
+Four use cases, each with its own actor and screens (docs/USE_CASES.md): the owner sends a file (/ho-so), the background
+calculation (wcf/runs.py), the RM's questions (/summary), the owner's answer (/khach). Inside a case the RM's journey is:
+morning radar -> choose case -> record consent (CIC + data, optional eKYC of the owner) -> Analyze /
 Forecast / Evaluate / Recommend -> AI drafts (guarded) -> RM review and approval -> customer view.
 The app never disburses, signs or transacts, and never states that a loan is approved.
 """
@@ -30,7 +32,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from wcf import audit, feedback, fmt, identity, pii, radar, review as rm_review  # noqa: E402
+from wcf import audit, feedback, fmt, identity, pii, radar, review as rm_review, summary  # noqa: E402
 from wcf import prefs as PR  # noqa: E402
 from wcf.agent.agent import read_constraints, run_portfolio, run_task  # noqa: E402
 from wcf.agent.llm import settings as llm_settings  # noqa: E402
@@ -51,14 +53,15 @@ SERVICE_TOKEN = os.environ.get("BACKEND_SERVICE_TOKEN") or None
 app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024  # uploads (ID photos, invoices, voice notes) up to 10 MB; JSON bodies are checked again below
 JSON_MAX = 256 * 1024
 DEMO = [
-    {"id": "SYN-SME-0040", "title": "Short of cash before Tet, many options", "scope": "Market", "note": "Pharmaceutical distributor stocking up before Tet"},
+    {"id": "SYN-SME-0540", "title": "The account looks fine until two orders are read", "scope": "Bank A", "note": "Electronics retailer, only its Bank A account is known"},
+    {"id": "SYN-SME-0040", "title": "Short of cash before Tet, many options", "scope": "Bank A", "note": "Pharmaceutical distributor stocking up before Tet"},
     {"id": "SYN-SME-0104", "title": "Advice within Bank A", "scope": "Bank A", "note": "Consumer goods distributor, joint-stock company"},
-    {"id": "SYN-SME-0014", "title": "Borrowing not advised", "scope": "Market", "note": "Gross margin does not cover operating costs"},
-    {"id": "SYN-SME-0036", "title": "Verify the figures first", "scope": "Market", "note": "Reported revenue far above what flows through the account"},
+    {"id": "SYN-SME-0014", "title": "Borrowing not advised", "scope": "Bank A", "note": "Gross margin does not cover operating costs"},
+    {"id": "SYN-SME-0036", "title": "Verify the figures first", "scope": "Bank A", "note": "Reported revenue far above what flows through the account"},
     {"id": "SYN-SME-0130", "title": "Household business", "scope": "Bank A", "note": "Pharma distributor household, self-declared records"},
 ]
 RADAR_LIMIT = 10
-GROUP_NAMES = {"goi_ngay": "Call today", "hen_lich": "Book a meeting", "xac_minh": "Verify first", "theo_doi": "Monitor", "khong_can": "No funding need"}
+GROUP_NAMES = {"goi_ngay": "Call today", "hen_lich": "Book a meeting", "hoi_giay_to": "Ask for papers", "xac_minh": "Verify first", "theo_doi": "Monitor", "khong_can": "No funding need"}
 
 
 @lru_cache(maxsize=128)
@@ -94,7 +97,7 @@ def llm_label():
 
 
 # ---------------------------------------------------------------- who is acting: the RM named by the frontend
-PUBLIC = (None, "customer_public", "healthz", "api_meta", "api_new_rm")
+PUBLIC = (None, "customer_public", "intake_page", "intake_step", "owner_reply", "healthz", "api_meta", "api_new_rm")
 
 
 def current_rm():
@@ -156,7 +159,7 @@ def stale(sme_id, ver):
 def _inject():
     """What every page shows around its content."""
     return {"current_rm": current_rm(), "llm": llm_settings(), "llm_label": llm_label(), "open_flags": rm_review.flags()["open"],
-            "DISCLAIMER": DISCLAIMER, "vnpt": vnpt_status()}
+            "DISCLAIMER": DISCLAIMER, "vnpt": vnpt_status(), "inbox_n": summary.inbox()["waiting"] if current_rm() else 0}
 
 
 def _meta():
@@ -194,15 +197,16 @@ def index():
 
 
 def engine_base(sme_id, res):
-    """The engine's own proposal for this customer, before any RM assumption or customer constraint (only the date kept)."""
-    return result_for(sme_id, {k: v for k, v in res["scenario"].items() if k == "as_of"})
+    """The engine's own proposal for this customer, before any RM assumption or customer constraint. The date and the
+    confirmed facts stay: a paper is data, not an adjustment by the RM."""
+    return result_for(sme_id, {k: v for k, v in res["scenario"].items() if k in ("as_of", "facts")})
 
 
 def _what_changed(sme_id, res):
     """Before / after line when the RM applied a what-if or the customer's constraints."""
     if not (res["scenario"].get("moves") or res["prefs"] or res["scenario"].get("stress")):
         return None
-    base = result_for(sme_id, {k: v for k, v in res["scenario"].items() if k == "as_of"})
+    base = engine_base(sme_id, res)  # confirmed papers are on both sides; the evidence step shows what they changed
 
     def short(r):
         rec = r["recommendation"]
@@ -232,7 +236,7 @@ def _sens(sme_id, res):
 
 
 def _history(sme_id):
-    keep = {"rm_review", "rm_draft_saved", "rm_draft_cleared", "review_reset", "rm_review_blocked", "consent_recorded"}
+    keep = {"rm_review", "rm_draft_saved", "evidence_confirmed", "rm_draft_cleared", "review_reset", "rm_review_blocked", "consent_recorded"}
     return [audit_row(x) for x in audit.read_log(sme_id) if x["event"] in keep][:8]
 
 
@@ -249,7 +253,8 @@ def render_case(sme_id, error=None, draft=None, status=200, notice=None, edit_er
                            edit_error=edit_error, edit_draft=edit_draft or {}, stress=res["scenario"].get("stress") or {}, limits=STRESS_LIMITS,
                            base_stress=_stress_default(res), history=_history(sme_id), **_sens(sme_id, res),
                            case=repo().case(sme_id), stage=view.stage(st, rm_review.options()), v=view.build(res), names=names, after=after, plan_line=plan,
-                           scenario=res["scenario"], changed=_what_changed(sme_id, res), error=error, draft=draft or {}, notice=notice, doc_error=doc_error, voice_error=voice_error,
+                           scenario=res["scenario"], changed=_what_changed(sme_id, res), ev=evidence_routes.panel(sme_id, res, result_for),
+                           error=error, draft=draft or {}, notice=notice, doc_error=doc_error, voice_error=voice_error,
                            date_min=eval_date(), date_max=week_dates(P("horizon_weeks"))[1])
     return html, status
 
@@ -537,7 +542,8 @@ def customer_public(token):
     sme_id, rv = audit.find_share(token)
     if not rv:
         return page_model("blocked.html"), 403
-    return page_model("customer.html", page=rv["page"], ts=rv["ts"])
+    rp = audit.get_state(sme_id).get("reply")
+    return page_model("customer.html", page=rv["page"], ts=rv["ts"], token=token, reply=rp if rp and rp["review_ts"] == rv["ts"] else None)
 
 
 @app.get("/flags")
@@ -582,7 +588,10 @@ def flags_csv():
                     headers={"Content-Disposition": "attachment; filename=ho_so_gan_co.csv"})
 
 
-EVENTS = {"consent_recorded": "Consent recorded", "agent_call": "AI answer", "constraints_read": "Customer constraints read", "scenario_set": "Assumptions changed",
+EVENTS = {"consent_recorded": "Consent recorded", "agent_call": "AI answer", "constraints_read": "Customer constraints read", "document_read": "Document read", "note_read": "RM note read",
+          "intake_created": "Submission link created", "intake_consent": "Owner agreed on the link", "intake_submitted": "Owner sent the file", "owner_replied": "Owner replied",
+          "ekyc_checked": "Identity checked", "ekyc_failed": "Identity check failed", "document_failed": "Document not read",
+          "evidence_confirmed": "Evidence confirmed", "evidence_rejected": "Evidence rejected", "scenario_set": "Assumptions changed",
           "review_reset": "Approval withdrawn: figures changed", "rm_review": "RM decision", "rm_review_blocked": "Approval blocked",
           "rm_draft_saved": "RM edited draft", "rm_draft_cleared": "RM discarded edits", "pii_revealed": "RM viewed real details",
           "bulk_review": "Bulk action", "rm_first_visit": "New RM browser", "rm_review_conflict": "Overwrite blocked"}
@@ -615,6 +624,16 @@ def audit_row(x):
     elif ev == "rm_draft_saved":
         names = rm_review.EDITABLE
         s = "Edited " + ", ".join(names.get(k, k).lower() for k in d.get("fields") or []) + (f". Reason: {d['reason']}" if d.get("reason") else "")
+    elif ev in ("evidence_confirmed", "evidence_rejected"):
+        s = f"{evidence_routes.EV.KINDS.get(d.get('kind'), 'Loan wishes')} ({d.get('id')})"
+        if d.get("confirmed") and d.get("read") and d["confirmed"] != d["read"]:
+            s += f". The RM corrected the amount from {fmt.vnd(d['read'])} to {fmt.vnd(d['confirmed'])}"
+    elif ev == "intake_submitted":
+        s = f"{fmt.count(d.get('papers', 0), 'document')} sent; representative {'confirmed' if d.get('identity') else 'to check'}"
+    elif ev == "owner_replied":
+        s = intake_routes.REPLIES.get(d.get("answer"), "")
+    elif ev == "ekyc_checked":
+        s = ("Passed" if d.get("passed") else "Not passed") + {"same": "; is the legal representative", "different": "; not the representative on the registration", "not_read": "; registration not read"}.get(d.get("representative"), "")
     elif ev == "consent_recorded":
         s = f"CIC check: {'yes' if d.get('cic') else 'no'}; financial data use: {'yes' if d.get('data_sharing') else 'no'}"
     elif ev == "pii_revealed":
@@ -715,7 +734,8 @@ def api_scenario(sme_id):
             if not 1 <= mv["from_week"] <= P("horizon_weeks"):
                 raise ValueError(f"{mv['item']} is outside the 26-week forecast")
             moves = [x for x in moves if x["item"] != mv["item"]] + [mv]
-        sc = {"moves": moves, "as_of": b.get("as_of"), "prefs": PR.clean(b.get("prefs")), "stress": clean_stress(b.get("stress"))}
+        sc = {"moves": moves, "as_of": b.get("as_of"), "prefs": PR.clean(b.get("prefs")), "stress": clean_stress(b.get("stress")),
+              "facts": audit.get_scenario(sme_id).get("facts")}  # confirmed papers stay: only the evidence step removes them
         sc = {k: v for k, v in sc.items() if v}
         run_case(sme_id, sc, extras=False)  # validate before saving
     except StopIteration:
@@ -789,7 +809,7 @@ def api_agent(sme_id, task):
 def api_portfolio_ask():
     """The assistant on pages without a case: answers from the portfolio figures shown on the main page."""
     try:
-        return jsonify(run_portfolio(str(_body().get("question") or "")))
+        return jsonify(run_portfolio(str(_body().get("question") or ""), result_for, current_rm()))
     except ValueError as e:
         return _err(400, str(e))
 
@@ -886,8 +906,11 @@ def api_new_rm():
 
 from .vnpt_routes import UPLOADS, register as _register_vnpt, vnpt_status  # noqa: E402
 
-_register_vnpt(app, page_model=page_model, result_for=result_for, case_or_404=_case_or_404, needs_consent=needs_consent,
-               save_scenario=_save_scenario, back=_back, err=_err)
+from . import evidence_routes, intake_routes  # noqa: E402
+
+_register_vnpt(app, page_model=page_model, case_or_404=_case_or_404, needs_consent=needs_consent, back=_back)
+evidence_routes.register(app, needs_consent=needs_consent, save_scenario=_save_scenario, back=_back)
+intake_routes.register(app, page_model=page_model, case_or_404=_case_or_404, result_for=result_for, back=_back, current_rm=current_rm)
 
 
 if __name__ == "__main__":

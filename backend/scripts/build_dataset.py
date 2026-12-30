@@ -23,11 +23,16 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from wcf.cashflow_model import H, Tables, forecast  # noqa: E402
+from wcf.cashflow_model import H, Tables, account_forecast, buyer_delays, forecast  # noqa: E402
 
 AS_OF = date(2026, 12, 21)
 SEED = 2027
 HOST = "Bank A"
+# How much the bank has seen of a customer's books. "full": receivables and supplier bills are shared (accounting software
+# or e-invoices linked). "account": only the Bank A account, so credit purchases stay invisible until the RM asks for the paper.
+# A quarter of the customers in stock-holding trades start at "account" (SYN-SME-0540, the demo case, is one of them).
+STOCK_TRADES = {"phan_phoi_fmcg", "duoc_phan_phoi", "f_and_b", "ban_le_dien_tu", "det_may"}
+ACCOUNT_ONLY_SHARE = 0.25
 
 INDUSTRY = {  # SynthSME label -> (engine code, Vietnamese name)
     "Electronics retail": ("ban_le_dien_tu", "Bán lẻ điện tử"),
@@ -101,7 +106,11 @@ def main(src: Path, out: Path):
     T = Tables(str(src), AS_OF)
     cat = json.load(open(ROOT / "config" / "catalog.json", encoding="utf-8"))["products"]
 
-    cases, customers, suppliers, ar_rows, ap_rows, accts, txns, rec_rows, orders, fins, docs, fc_rows = ([] for _ in range(12))
+    # days from invoice to cash, per customer and per trade (the trade's median stands in when the books are not shared)
+    cash_days = {sid: buyer_delays(T.AR[sid])[2] for sid in S.sme_id if sid in T.AR}
+    trade_days = {ind: float(np.median([cash_days.get(x, 30.0) for x in g.sme_id])) for ind, g in S.groupby("industry")}
+
+    cases, customers, suppliers, ar_rows, ap_rows, accts, txns, rec_rows, orders, fins, docs, fc_rows, acc_rows = ([] for _ in range(13))
     for s in S.itertuples():
         sid = s.sme_id
         r = rng_for(sid)
@@ -250,13 +259,16 @@ def main(src: Path, out: Path):
         # ---- forecast (our model) and the critical payment date
         f = forecast(T, sid, "learned")
         bal = f.balance
-        for k in range(H):
-            ws = AS_OF + timedelta(weeks=k)
-            fc_rows.append({"sme_id": sid, "tuan": k + 1, "cua_so": "13_tuan_dau" if k < 13 else "tuan_14_den_26",
-                            "ngay_bat_dau": iso(ws), "ngay_ket_thuc": iso(ws + timedelta(days=6)),
-                            "so_du_dau_vnd": round(float(bal[k - 1] if k else f.opening), -3), "thu_ky_vong_vnd": round(float(f.inflow[k]), -3),
-                            "chi_ky_vong_vnd": round(float(f.outflow[k]), -3), "so_du_cuoi_vnd": round(float(bal[k]), -3),
-                            "so_du_p10_vnd": round(float(f.p10[k]), -3), "so_du_p90_vnd": round(float(f.p90[k]), -3)})
+        level = "account" if code in STOCK_TRADES and rng_for(sid, "level").random() < ACCOUNT_ONLY_SHARE else "full"
+        for fx, rows_out in [(f, fc_rows), (account_forecast(T, sid, HOST), acc_rows)]:  # both for everyone, so any customer can be run at either level
+            b = fx.balance
+            for k in range(H):
+                ws = AS_OF + timedelta(weeks=k)
+                rows_out.append({"sme_id": sid, "tuan": k + 1, "cua_so": "13_tuan_dau" if k < 13 else "tuan_14_den_26",
+                                 "ngay_bat_dau": iso(ws), "ngay_ket_thuc": iso(ws + timedelta(days=6)),
+                                 "so_du_dau_vnd": round(float(b[k - 1] if k else fx.opening), -3), "thu_ky_vong_vnd": round(float(fx.inflow[k]), -3),
+                                 "chi_ky_vong_vnd": round(float(fx.outflow[k]), -3), "so_du_cuoi_vnd": round(float(b[k]), -3),
+                                 "so_du_p10_vnd": round(float(fx.p10[k]), -3), "so_du_p90_vnd": round(float(fx.p90[k]), -3)})
         crit = None
         neg = next((k for k in range(H) if bal[k] < 0), None)
         if neg is not None and neg < 8:
@@ -281,6 +293,7 @@ def main(src: Path, out: Path):
             "ngay_thu_vu_du_kien": "2027-03-20" if code == "nong_san" else np.nan, "cong_no_xac_nhan_vnd": round(confirmed, -3),
             "doanh_thu_san_cho_ve_vnd": round(marketplace, -3), "chi_phi_don_hang_vnd": order_cost, "chung_tu_xuat_vnd": round(export_docs, -3),
             "co_chuong_trinh_chuoi": int(enrolled), "co_bo_chung_tu_xuat": int(export_docs > 0),
+            "muc_du_lieu": level, "so_ngay_thu_tien": round(trade_days[s.industry] if level == "account" else cash_days.get(sid, 30.0)),
             "so_ngay_co_the_tu_xoay": 7 if r.random() < 0.2 else 0, "ngay_chi_trong_yeu": crit if crit else np.nan,
         })
 
@@ -303,7 +316,7 @@ def main(src: Path, out: Path):
     tables = {"working_capital_cases": cases, "sme_profiles": cases, "customers": customers, "suppliers": suppliers,
               "accounts_receivable": ar_rows, "accounts_payable": ap_rows, "bank_accounts": accts, "bank_transactions": txns,
               "recurring_expenses": rec_rows, "sales_orders": orders, "monthly_financials": fins, "credit_file_items": docs,
-              "weekly_cashflow_forecast": fc_rows, "financing_products": products,
+              "weekly_cashflow_forecast": fc_rows, "account_cashflow_forecast": acc_rows, "financing_products": products,
               "pain_points": [{"sme_id": np.nan, "ma_kho_khan": c_, "mo_ta": t, "la_danh_muc": 1} for c_, t in PAIN]}
     for name, rows in tables.items():
         df = pd.DataFrame(rows)

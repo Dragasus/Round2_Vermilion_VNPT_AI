@@ -63,7 +63,9 @@ def rm_brief(ctx):
     """Five short points in the order an RM needs them: what happens, why, what to do, what else, what to check."""
     L = []
     d, p, t = ctx["quyet_dinh"], ctx.get("phuong_an_de_xuat"), ctx["moc_thoi_gian"]
-    if d == "khong_can_von":
+    if d == "can_hoi_giay_to":
+        L.append(f"1. Situation: the Bank A account shows a lowest balance of {_s(ctx, 'min_balance')}, but the bank has not seen the customer's supplier orders for Tet, so this may be too optimistic.")
+    elif d == "khong_can_von":
         L.append(f"1. Situation: the customer has enough cash for the next 26 weeks. The lowest balance is still {_s(ctx, 'min_balance')}, above the safety buffer of {_s(ctx, 'buffer')}.")
     elif t["bat_dau_am_tien"]:
         L.append(f"1. Situation: the customer runs short from {t['bat_dau_am_tien']}, by up to {_s(ctx, 'factual_deficit')}. With a safety buffer of {_s(ctx, 'buffer')}, the need is {_s(ctx, 'need')}.")
@@ -72,7 +74,7 @@ def rm_brief(ctx):
     if ctx["tuan_chi_lon"]:
         w = ctx["tuan_chi_lon"][0]
         signs = "; ".join(_low(x["mo_ta"]) for x in ctx["drivers"][:2])
-        L.append(f"2. {'Heaviest week' if d == 'khong_can_von' else 'Why'}: the week of {w['khoang']} has payments of {w['chi']}, the most in the period." + (f" Also: {signs}." if signs else ""))
+        L.append(f"2. {'Heaviest week' if d in ('khong_can_von', 'can_hoi_giay_to') else 'Why'}: the week of {w['khoang']} has payments of {w['chi']}, the most in the period." + (f" Also: {signs}." if signs else ""))
     if p:
         L.append(f"3. Proposal: {_low(_plan_name(ctx, p))}, amount {_s(ctx, 'rec_amount')}, costing about {_s(ctx, 'rec_cost')} for {p['so_ngay_dung_von']}. "
                  f"Submit by {_filing(p)}. Repaid from {_low(p['nguon_tra_no_de_hieu'])}.")
@@ -121,7 +123,7 @@ def credit_memo(ctx):
     risks += [f"- Data to clarify: {c['mo_ta']}." for c in ctx["data_checks"] if c["muc_do"] in ("high", "medium")][:3]
     if not p:
         L = ["ADVISORY NOTE (no loan submission)", f"Customer: {ctx['ho_so']}, {ctx['loai_hinh']}, {ctx['nganh']}, operating for {ctx['thoi_gian_hoat_dong']}.",
-             "1. Need: " + (need if ctx["quyet_dinh"] != "khong_can_von" else f"no funding gap, lowest balance {_s(ctx, 'min_balance')}."),
+             "1. Need: " + (need if ctx["quyet_dinh"] not in ("khong_can_von", "can_hoi_giay_to") else f"no funding gap, lowest balance {_s(ctx, 'min_balance')}."),
              "2. Conclusion: " + ctx["quyet_dinh_mo_ta"] + ". " + " ".join(ctx["ly_do_quyet_dinh"]), "3. Financials: " + fin]
         if ctx["viec_nen_lam"]:
             L += ["4. Actions proposed to the customer:"] + [f"- {a['viec']}" + (f" ({a['so_tien']})" if a["so_tien"] else "") + f": {_low(a['chi_tiet'])}." for a in ctx["viec_nen_lam"] if a["loai"] != "tranh_duoc"]
@@ -155,6 +157,8 @@ WHY = {
     "D13": ("the customer has not mentioned a mandatory payment", "this date may be earlier than when the customer really has to pay"),
     "D15": ("trading before registration, or using a personal account", "the operating-age condition uses the figure in the application"),
     "D16": ("the customer has not signed the paper copy", "do not submit without the signed copy"),
+    "D18": ("the customer has not been asked yet, or the bank has no link to their accounting software", "the forecast uses the Bank A account only"),
+    "D19": ("other suppliers or buyers the customer has not mentioned", "the forecast uses the Bank A account plus the papers you confirmed"),
     "D17": ("long-term investment debt, or personal debt carried into the household business", "the ability to pay interest is checked separately"),
 }
 
@@ -233,7 +237,10 @@ NOT_LENDING_PLAIN = {
 def customer_message(ctx):
     d, p = ctx["quyet_dinh"], ctx.get("phuong_an_de_xuat")
     L = ["Dear customer,", ""]
-    if d == "khong_can_von":
+    if d == "can_hoi_giay_to":
+        L.append("We are updating your cash flow forecast before Tet. Your bank account alone does not show the stock you have ordered on credit. "
+                 "Please send your one or two largest supplier orders or invoices, with the date you must pay each, so we can tell you whether cash will run short.")
+    elif d == "khong_can_von":
         L.append(f"Our forecast for the next 26 weeks shows that your account will always hold at least {_s(ctx, 'min_balance')}. There is no need to borrow more for now.")
     else:
         L.append(f"Our cash flow forecast for the next 26 weeks shows that {_shortage(ctx)}.")
@@ -262,6 +269,8 @@ def customer_message(ctx):
 def owner_explain(ctx):
     """At most five short sentences and exactly one action, no jargon."""
     d, p = ctx["quyet_dinh"], ctx.get("phuong_an_de_xuat")
+    if d == "can_hoi_giay_to":
+        return "Your bank account does not show the stock you have ordered on credit. We need those orders to see if cash will run short before Tet. What to do: send your largest supplier orders."
     if d == "khong_can_von":
         return f"Your account has enough money for the next 26 weeks. At its lowest it still holds {_s(ctx, 'min_balance')}. What to do: there is no need to borrow; just tell us about any large new payment."
     S = [_shortage(ctx)[:1].upper() + _shortage(ctx)[1:] + "."]

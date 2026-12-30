@@ -86,6 +86,17 @@ def read_log(sme_id=None, limit=200):
     return list(keep)[::-1]
 
 
+def iter_log(month):
+    """Every event of one month ("2027-01"), oldest first."""
+    p = RUNTIME / "audit.jsonl"
+    if not p.exists():
+        return
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            if f'"ts": "{month}' in line:
+                yield json.loads(line)
+
+
 def _state_path():
     return RUNTIME / "state.json"
 
@@ -120,12 +131,12 @@ def get_state(sme_id):
     return s
 
 
-def record_consent(sme_id, cic, data_sharing, actor=None):
+def record_consent(sme_id, cic, data_sharing, actor=None, note="Sandbox: customer consent is assumed to have been given."):
     with _lock:
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
         s["consent"] = {"cic": bool(cic), "data_sharing": bool(data_sharing), "by": who(actor), "ts": _now(),
-                        "note": "Sandbox: customer consent is assumed to have been given."}
+                        "note": note}
         _touch(s, "consent recorded", actor)
         _save(st)
     log("consent_recorded", sme_id, s["consent"])

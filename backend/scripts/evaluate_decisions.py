@@ -35,7 +35,7 @@ DIRECTION = {
 def one(sid: str):
     from wcf.pipeline import run_case
     try:
-        r = run_case(sid)
+        r = run_case(sid, level="full")  # the engine's rules with the ledgers shared; evaluate_evidence.py measures the account-only case
     except Exception as e:  # noqa: BLE001
         return {"sme_id": sid, "decision": "ERROR", "error": f"{type(e).__name__}: {e}"[:200]}
     rec = r["recommendation"]

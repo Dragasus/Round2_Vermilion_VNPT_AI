@@ -9,5 +9,8 @@
 </div></div></header>{% endblock %}
 {% block crumb %}{% endblock %}
 {% block buddy %}{{ guide(page) }}{% endblock %}
-{% block body %}{% include "_customer_body.html" %}{% endblock %}
+{% block body %}{% include "_customer_body.html" %}
+<section class="c-card reply" id="reply"><h2>Your answer</h2>
+  {% if reply %}<p class="ok" role="status"><b>Sent on {{ reply.ts|d }}: {{ {'proceed': 'I want to go ahead', 'call': 'Please call me', 'not_now': 'Not now'}[reply.answer] }}.</b> Your relationship manager has it. You can change it below.</p>{% else %}<p>Your relationship manager sees your answer. It does not commit you to a loan.</p>{% endif %}
+  <form method="post" action="{{ url_for('owner_reply', token=token) }}" class="inline"><button class="primary" name="answer" value="proceed">I want to go ahead</button><button name="answer" value="call">Please call me</button><button class="quiet" name="answer" value="not_now">Not now</button></form></section>{% endblock %}
 {% block foot %}VERMILION SynthSME synthetic data.{% endblock %}

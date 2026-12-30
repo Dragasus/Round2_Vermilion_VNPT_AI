@@ -184,6 +184,8 @@ def _critical_bill(repo, case, needed_by):
         return None
     ap = repo.rows("accounts_payable", case.sme_id)
     ap = ap[ap.con_lai_vnd > 0].copy()
+    if ap.empty:  # the bills are not shared
+        return None
     ap["due"] = ap.han_thanh_toan.map(_date)
     hit = ap[ap.due.map(lambda d: d is not None and week_of(d) == week_of(needed_by))].sort_values("con_lai_vnd", ascending=False)
     return hit.iloc[0] if len(hit) else None

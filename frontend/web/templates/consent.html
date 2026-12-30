@@ -4,6 +4,9 @@
 <section class="panel narrow">
   <h1>Has customer {{ alias(sme_id) }} consented?</h1>
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  <section class="blk"><h2>The customer sends the file</h2>
+    <p>The owner gives consent, proves who they are and sends the papers on their own phone. You check what was read.</p>{% include "_intake.html" %}</section>
+  <h2 class="or">Or do it together at the counter</h2>
   {% set ek = (st or {}).ekyc %}{% set on = vnpt.services.ekyc %}
   <section class="blk ekyc" id="ekyc" aria-label="Owner identity check">
     <h2>1. Check the owner’s identity <span class="tag">VNPT eKYC</span>{% if vnpt.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}</h2>
@@ -15,7 +18,7 @@
         <li class="{{ 'ok' if ek.face_is_live else 'err' }}">{{ 'Live person in the selfie' if ek.face_is_live else 'Selfie may not be a live person' }}</li>
         <li class="{{ 'ok' if ek.face_match else 'err' }}">{{ 'Selfie matches the card photo' if ek.face_match else 'Selfie does not match the card photo' }}{% if ek.face_prob %} (score {{ ek.face_prob }}){% endif %}</li>
       </ul>
-      <p class="muted">Checked by {{ rm_name(ek.by) }} at {{ ek.ts|ts }}. Compare the name with the business registration. The photos were not stored; only this masked summary is kept.</p>
+      <p class="muted">Checked by {{ rm_name(ek.by) }} at {{ ek.ts|ts }}. {% if ek.representative == 'same' %}<b>The person is the legal representative on the business registration.</b>{% elif ek.representative == 'different' %}<b class="err">The name on the business registration is different: this person may not have the authority to consent.</b>{% elif ek.representative == 'not_read' %}The representative’s name could not be read on the registration: compare it yourself.{% else %}Compare the name with the business registration.{% endif %} The photos were not stored; only this masked summary is kept.</p>
     {% endif %}
     {% if ekyc_error %}<p class="err" role="alert">{{ ekyc_error }}</p>{% endif %}
     {% if on %}
@@ -24,6 +27,7 @@
         <label>Front of ID card<input type="file" name="front" accept="image/*" required></label>
         <label>Back of ID card<input type="file" name="back" accept="image/*" required></label>
         <label>Selfie of the owner<input type="file" name="selfie" accept="image/*" capture="user" required></label>
+        <label>Business registration (optional)<input type="file" name="registration" accept="application/pdf,image/*"></label>
       </div>
       <button>{{ 'Check again' if ek else 'Check identity' }}</button>
       <p class="muted">Optional. Photos go to VNPT eKYC only for this check and are not kept.</p>

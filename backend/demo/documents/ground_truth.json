@@ -247,5 +247,330 @@
   "vat": 10837000,
   "total": 119207000.0,
   "source_invoice_id": "SYN-INV-0036-0034"
+ },
+ {
+  "file": "tet_order_SYN-SME-0540_1.pdf",
+  "type": "invoice",
+  "number": "00057820",
+  "date": "2026-12-05",
+  "due_date": "2027-01-09",
+  "seller": "Nhà cung cấp 01 của SYN-SME-0540 (SYN)",
+  "seller_tax_code": "SYN338682892",
+  "buyer": "Cong ty Long Viet (SYN)",
+  "buyer_tax_code": "SYN639839991",
+  "items": [
+   {
+    "name": "Loa bluetooth",
+    "unit": "đơn vị",
+    "qty": 491,
+    "price": 1023627,
+    "amount": 502601000.0
+   },
+   {
+    "name": "Sạc dự phòng 20.000mAh",
+    "unit": "đơn vị",
+    "qty": 606,
+    "price": 1169050,
+    "amount": 708444000.0
+   }
+  ],
+  "subtotal": 1211045000,
+  "vat_rate": 0.08,
+  "vat": 96883600,
+  "total": 1307928600,
+  "source_bill_id": "SYN-BILL-0540-0014"
+ },
+ {
+  "file": "tet_order_SYN-SME-0540_2.pdf",
+  "type": "invoice",
+  "number": "00003321",
+  "date": "2026-12-16",
+  "due_date": "2027-01-20",
+  "seller": "Nhà cung cấp 01 của SYN-SME-0540 (SYN)",
+  "seller_tax_code": "SYN660362331",
+  "buyer": "Cong ty Long Viet (SYN)",
+  "buyer_tax_code": "SYN639839991",
+  "items": [
+   {
+    "name": "Sạc dự phòng 20.000mAh",
+    "unit": "đơn vị",
+    "qty": 104,
+    "price": 4243404,
+    "amount": 441314000.0
+   },
+   {
+    "name": "Tai nghe không dây",
+    "unit": "đơn vị",
+    "qty": 373,
+    "price": 1729437,
+    "amount": 645080000.0
+   }
+  ],
+  "subtotal": 1086394000,
+  "vat_rate": 0.08,
+  "vat": 86911520,
+  "total": 1173305520,
+  "source_bill_id": "SYN-BILL-0540-0015"
+ },
+ {
+  "file": "other_bank_SYN-SME-0036.pdf",
+  "type": "other_bank_statement",
+  "sme_id": "SYN-SME-0036",
+  "rows": [
+   [
+    "10/12/2025",
+    "Khách hàng 04 thanh toán tiền hàng",
+    0,
+    112900000.0
+   ],
+   [
+    "23/12/2025",
+    "Khách hàng 02 thanh toán tiền hàng",
+    0,
+    102819000.0
+   ],
+   [
+    "26/12/2025",
+    "Thanh toán nhà cung cấp",
+    194147000.0,
+    0
+   ],
+   [
+    "06/01/2026",
+    "Khách hàng 05 thanh toán tiền hàng",
+    0,
+    48983000.0
+   ],
+   [
+    "19/01/2026",
+    "Khách hàng 03 thanh toán tiền hàng",
+    0,
+    104079000.0
+   ],
+   [
+    "22/01/2026",
+    "Chuyển khoản nội bộ từ tài khoản Bank A",
+    0,
+    89200000.0
+   ],
+   [
+    "26/01/2026",
+    "Thanh toán nhà cung cấp",
+    137756000.0,
+    0
+   ],
+   [
+    "06/02/2026",
+    "Khách hàng 01 thanh toán tiền hàng",
+    0,
+    116933000.0
+   ],
+   [
+    "19/02/2026",
+    "Khách hàng 01 thanh toán tiền hàng",
+    0,
+    189723000.0
+   ],
+   [
+    "26/02/2026",
+    "Thanh toán nhà cung cấp",
+    275990000.0,
+    0
+   ],
+   [
+    "06/03/2026",
+    "Khách hàng 02 thanh toán tiền hàng",
+    0,
+    217318000.0
+   ],
+   [
+    "19/03/2026",
+    "Khách hàng 02 thanh toán tiền hàng",
+    0,
+    170266000.0
+   ],
+   [
+    "26/03/2026",
+    "Thanh toán nhà cung cấp",
+    348826000.0,
+    0
+   ],
+   [
+    "06/04/2026",
+    "Khách hàng 05 thanh toán tiền hàng",
+    0,
+    50504000.0
+   ],
+   [
+    "19/04/2026",
+    "Khách hàng 04 thanh toán tiền hàng",
+    0,
+    336776000.0
+   ],
+   [
+    "22/04/2026",
+    "Chuyển khoản nội bộ từ tài khoản Bank A",
+    0,
+    91400000.0
+   ],
+   [
+    "26/04/2026",
+    "Thanh toán nhà cung cấp",
+    348552000.0,
+    0
+   ],
+   [
+    "06/05/2026",
+    "Khách hàng 06 thanh toán tiền hàng",
+    0,
+    180896000.0
+   ],
+   [
+    "19/05/2026",
+    "Khách hàng 06 thanh toán tiền hàng",
+    0,
+    188932000.0
+   ],
+   [
+    "26/05/2026",
+    "Thanh toán nhà cung cấp",
+    332845000.0,
+    0
+   ],
+   [
+    "06/06/2026",
+    "Khách hàng 05 thanh toán tiền hàng",
+    0,
+    119633000.0
+   ],
+   [
+    "19/06/2026",
+    "Khách hàng 01 thanh toán tiền hàng",
+    0,
+    289650000.0
+   ],
+   [
+    "26/06/2026",
+    "Thanh toán nhà cung cấp",
+    368355000.0,
+    0
+   ],
+   [
+    "06/07/2026",
+    "Khách hàng 01 thanh toán tiền hàng",
+    0,
+    175001000.0
+   ],
+   [
+    "19/07/2026",
+    "Khách hàng 02 thanh toán tiền hàng",
+    0,
+    230132000.0
+   ],
+   [
+    "22/07/2026",
+    "Chuyển khoản nội bộ từ tài khoản Bank A",
+    0,
+    140900000.0
+   ],
+   [
+    "26/07/2026",
+    "Thanh toán nhà cung cấp",
+    364620000.0,
+    0
+   ],
+   [
+    "06/08/2026",
+    "Khách hàng 02 thanh toán tiền hàng",
+    0,
+    111338000.0
+   ],
+   [
+    "19/08/2026",
+    "Khách hàng 02 thanh toán tiền hàng",
+    0,
+    235827000.0
+   ],
+   [
+    "26/08/2026",
+    "Thanh toán nhà cung cấp",
+    312449000.0,
+    0
+   ],
+   [
+    "06/09/2026",
+    "Khách hàng 01 thanh toán tiền hàng",
+    0,
+    121855000.0
+   ],
+   [
+    "19/09/2026",
+    "Khách hàng 01 thanh toán tiền hàng",
+    0,
+    78531000.0
+   ],
+   [
+    "26/09/2026",
+    "Thanh toán nhà cung cấp",
+    180347000.0,
+    0
+   ],
+   [
+    "06/10/2026",
+    "Khách hàng 06 thanh toán tiền hàng",
+    0,
+    201764000.0
+   ],
+   [
+    "19/10/2026",
+    "Khách hàng 02 thanh toán tiền hàng",
+    0,
+    154846000.0
+   ],
+   [
+    "22/10/2026",
+    "Chuyển khoản nội bộ từ tài khoản Bank A",
+    0,
+    88200000.0
+   ],
+   [
+    "26/10/2026",
+    "Thanh toán nhà cung cấp",
+    320949000.0,
+    0
+   ],
+   [
+    "06/11/2026",
+    "Khách hàng 06 thanh toán tiền hàng",
+    0,
+    192142000.0
+   ],
+   [
+    "19/11/2026",
+    "Khách hàng 04 thanh toán tiền hàng",
+    0,
+    223740000.0
+   ],
+   [
+    "26/11/2026",
+    "Thanh toán nhà cung cấp",
+    374293000.0,
+    0
+   ]
+  ],
+  "buyer_receipts": 3954588000.0,
+  "own_transfers": 409700000.0
+ },
+ {
+  "file": "registration_SYN-SME-0540.pdf",
+  "type": "registration",
+  "sme_id": "SYN-SME-0540",
+  "representative": "NGUYỄN VĂN AN"
+ },
+ {
+  "file": "registration_SYN-SME-0540_other.pdf",
+  "type": "registration",
+  "sme_id": "SYN-SME-0540",
+  "representative": "TRẦN THỊ BÌNH"
  }
 ]

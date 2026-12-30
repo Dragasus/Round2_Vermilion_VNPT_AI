@@ -85,11 +85,43 @@ def buyer_delays(ar: pd.DataFrame) -> tuple[dict, float, float]:
     late = (pd.to_datetime(paid.paid_date) - pd.to_datetime(paid.due_date)).dt.days.clip(lower=0)
     cash = (pd.to_datetime(paid.paid_date) - pd.to_datetime(paid.issue_date)).dt.days
     sme_mean = float(late.mean())
-    k = 3.0
+    # Weight of the SME average, in invoices. 0.5 keeps a new buyer near the average and lets two or three paid invoices
+    # speak for a known one; 3.0 pulled known buyers back too far (delay error 3.8 days instead of 3.2 on held-out invoices).
+    # SynthSME buyers are regular: set it again on real pilot data.
+    k = 0.5
     per = {}
     for b, g in late.groupby(paid.buyer_id):
         per[b] = (g.sum() + k * sme_mean) / (len(g) + k)
     return per, sme_mean, float(cash.mean())
+
+
+def account_forecast(T: Tables, sid: str, host: str = "Bank A") -> Forecast:
+    """What Bank A can say when the customer has shared nothing: its own account only.
+
+    Same calendar weeks of last year (three-week mean) plus the payments of Bank A's own loans. It cannot see
+    receivables, supplier bills or loans elsewhere, so a stock order placed on credit is invisible here until the
+    customer shows the paper (wcf/evidence)."""
+    hist = T.W[sid]
+    infl, outf = hist.inflow_vnd.to_numpy(float), hist.outflow_vnd.to_numpy(float)
+    start = date.fromisoformat(hist.week_start.iloc[0])
+    try:
+        loans = T.loans.get_group(sid)
+        pay = float(loans[loans.lender == host].monthly_payment_vnd.sum())
+    except KeyError:
+        pay = 0.0
+    fin, fout = np.zeros(H), np.zeros(H)
+    for k in range(H):
+        i = (T.as_of + timedelta(weeks=k) - timedelta(days=364) - start).days // 7
+        i = min(len(infl) - 1, max(0, i))
+        lo, hi = max(0, i - 1), min(len(infl), i + 2)
+        fin[k], fout[k] = infl[lo:hi].mean(), outf[lo:hi].mean()
+    for k in _month_starts(T.as_of):
+        fout[k - 1] += pay
+    f = Forecast(float(T.acc.loc[sid].balance_vnd), fin, fout)
+    sd = [float(np.std((x - pd.Series(x).rolling(5, center=True, min_periods=1).mean().to_numpy()) / max(float(np.mean(x)), 1))) for x in (infl, outf)]
+    band = BAND_Z * np.sqrt(np.cumsum((sd[0] * fin) ** 2 + (sd[1] * fout) ** 2))
+    f.p10, f.p90 = f.balance - band, f.balance + band
+    return f
 
 
 def forecast(T: Tables, sid: str, method: str = "learned") -> Forecast:

@@ -10,20 +10,31 @@
 
 - Web: `https://vermilion-web.onrender.com` (set after the first deploy; see docs/DEPLOY.md)
 - Source: `https://github.com/Dragasus/Round2_Vermilion_VNPT_AI`
-- Five demo cases on the home page: a pharmaceutical distributor short of cash before Tet (`SYN-SME-0040`), advice within Bank A only (`SYN-SME-0104`), borrowing not advised (`SYN-SME-0014`), figures that do not reconcile (`SYN-SME-0036`), a household business (`SYN-SME-0130`).
-- Sample invoices for the SmartReader demo: `backend/demo/documents/`.
+- Six demo cases on the home page: an electronics retailer whose account looks fine until two supplier orders are read (`SYN-SME-0540`), a pharmaceutical distributor short of cash before Tet (`SYN-SME-0040`), a consumer goods distributor (`SYN-SME-0104`), borrowing not advised (`SYN-SME-0014`), figures that do not reconcile (`SYN-SME-0036`), a household business (`SYN-SME-0130`).
+- Sample papers for the SmartReader demo: `backend/demo/documents/` (`tet_order_SYN-SME-0540_1.pdf` due 09/01/2027, `_2.pdf` due 20/01/2027, `other_bank_SYN-SME-0036.pdf`).
 
 ## What it does
 
+Four use cases, each with its own actor, input, output and screens. Workflows: [docs/USE_CASES.md](docs/USE_CASES.md) (Vietnamese).
+
+| Use case | Actor | Input | Output |
+|---|---|---|---|
+| UC1 Send the file (`/ho-so/<token>`) | business owner | consent, identity, papers | checked identity, figures waiting for the RM |
+| UC2 Background calculation | system | bank data, confirmed papers | forecast, need, call groups |
+| UC3 Questions and results (`/summary`, assistant) | RM, manager | one question | who is eligible, this week, this month |
+| UC4 Answer the owner (`/khach/<token>`, `/inbox`) | RM, then owner | draft advice | approved advice, the owner's answer |
+
+Inside a case, step by step:
+
 | Step | What the RM sees | Who computes |
 |---|---|---|
-| Morning radar | 600 customers sorted into call today / book a meeting / verify first / monitor / no need, with the week the shortfall starts | Engine (no CIC, no product before consent) |
+| Morning radar | 600 customers sorted into call today / book a meeting / **ask for papers** / verify first / monitor / no need, with the week the shortfall starts | Engine (no CIC, no product before consent) |
 | Consent + identity | CIC and data consent; optional VNPT eKYC of the owner (real card, live face, same person) | VNPT eKYC |
 | Forecast | 26-week balance with a P10-P90 band, actual shortfall vs safety buffer, what drives it | `wcf/cashflow_model.py` |
 | Options | every in-scope product screened on 10 conditions, with amount, cost, speed, tenor; non-credit actions; the closest Bank A option | Engine |
 | Decision | borrow / combine / partial / not now / do not borrow / **verify the figures first**, with the reason and the repayment source | Engine |
-| Evidence | upload a VAT invoice: read by VNPT SmartReader, matched to the customer's receivable or bill | VNPT SmartReader |
-| Customer's words | "no collateral, money within 9 days", typed or as a voice note | VNPT SmartVoice + constraint reader |
+| Papers | which one or two papers to ask for and why; a supplier order or another bank's statement is read, the RM confirms, the forecast is recomputed and shown before and after | VNPT SmartReader reads, RM confirms, engine recomputes |
+| RM's note | "the supplier agrees to wait 15 days, money within 9 days", spoken or typed: proposed dates and wishes the RM confirms | VNPT SmartVoice + SmartBot |
 | Explanation | brief, credit memo draft, owner's version, questions to ask; every number checked against the engine | VNPT SmartBot + output guard |
 | Approval | RM approves or flags; only approved advice reaches the customer's private page | RM |
 
@@ -31,12 +42,14 @@
 
 | | Rule baseline | Our model |
 |---|---|---|
-| Forecast error (WAPE, weekly net flow) | 0.747 | **0.579** |
-| First negative week right within ±1 week | 65.6% | **80.4%** |
+| Forecast error (WAPE, weekly net flow) | 0.747 | **0.554** |
+| First negative week right within ±1 week | 65.6% | **81.1%** |
 | Funding need found (recall) | 95.2% | **99.0%** |
-| Actual balances inside the P10-P90 band | - | 78.8% |
+| Actual balances inside the P10-P90 band | - | 79.6% |
 
-Decisions: 79.5% match the hidden expected direction; a loan is proposed to **0.7%** of companies that should not borrow or must be verified first. Details and limits: docs/DATA.md.
+With only the Bank A account, none of the 162 customers who run short because of Tet stock are found; after the two largest supplier orders are read and confirmed, 80% are, with no false alarm among the 16 others.
+
+Decisions: 81.0% match the hidden expected direction; a loan is proposed to **0.7%** of companies that should not borrow or must be verified first. Details and limits: docs/DATA.md.
 
 ## Architecture
 
@@ -56,15 +69,17 @@ Two Render services from one repository (`render.yaml`). The frontend asks the b
 backend/                 vermilion-api
   api/app.py             JSON API and page models
   api/vnpt_routes.py     eKYC, SmartReader, SmartVoice on the case
+  api/evidence_routes.py proposals the RM confirms, rejects or removes
+  api/intake_routes.py   the owner's submission link, inbox, results page, the owner's answer
   vnpt_ai/               async clients for the VNPT AI gateway (auth, upload, retry, parsers)
   wcf/                   engine: forecast model, eligibility, ranking, decision, AI guard, audit, privacy
   config/                parameters, product catalogue (fictional banks), documents
   scripts/               setup_data, SynthSME generator, converter, evaluations, docs export
-  demo/                  sample invoices, synthetic RM feedback
+  demo/                  sample papers, synthetic RM feedback
 frontend/                vermilion-web
   web/app.py             sign-in, CSRF, security headers, forwards pages and forms
   web/templates, static  pages, charts, voice recorder
-tests/                   327 tests, the whole system end to end (frontend with the backend in-process)
+tests/                   366 tests, the whole system end to end (frontend with the backend in-process)
 docs/                    architecture, API, deploy, data, VNPT integration, prompts, parameters, testing
 render.yaml              Render Blueprint (two services)
 .github/workflows/ci.yml tests on every push
@@ -90,4 +105,6 @@ Render → New → Blueprint → `Dragasus/Round2_Vermilion_VNPT_AI`. Then add t
 
 - Synthetic data only. Bank A/B/C and Fintech D/E are fictional; rates are illustrative.
 - The demo keeps consent, reviews and the log in files on the server; they reset on each deploy (production: PostgreSQL).
+- The nightly run needs a scheduler on the server (`backend/scripts/nightly_run.py`); none is configured in `render.yaml`. The sandbox data date is fixed.
+- The submission link is a secret address, without a one-time code. A bank should add one before real use.
 - Advice for an RM, not a credit decision. Nothing is disbursed, signed or approved by the app.

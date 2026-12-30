@@ -96,9 +96,17 @@ def analyze(repo, case, tb: TraceBook, position, needed_by=None):
     receipts = float(tx[(tx.huong == "ghi_co") & (tx.loai == "thu_khach_hang")].so_tien_vnd.sum())
     tb.add("tx_inflow_12m", "Total inflows, 12 months (VND statements)", infl, source="bank_transactions ghi_co")
     tb.add("tx_outflow_12m", "Business outflows, 12 months (excluding owner withdrawals)", outfl, source="bank_transactions ghi_no, loai != rut_von_chu")
-    tb.add("tx_customer_receipts_12m", "Buyer receipts, 12 months", receipts, source="bank_transactions loai = thu_khach_hang")
+    other = float(case.get("thu_ngan_hang_khac_vnd") or 0)  # another bank's statement, confirmed by the RM (wcf/evidence)
+    if other:
+        tb.add("tx_customer_receipts_bank_a", "Buyer receipts at Bank A, 12 months", receipts, source="bank_transactions loai = thu_khach_hang")
+        tb.add("tx_customer_receipts_other", "Buyer receipts at another bank, 12 months", other, source="statement read by SmartReader, confirmed by the RM")
+        receipts += other
+        tb.add("tx_customer_receipts_12m", "Buyer receipts, 12 months, all statements", receipts, formula="Bank A + other bank",
+               inputs=["tx_customer_receipts_bank_a", "tx_customer_receipts_other"])
+    else:
+        tb.add("tx_customer_receipts_12m", "Buyer receipts, 12 months", receipts, source="bank_transactions loai = thu_khach_hang")
     tx_m = tx.assign(thang=tx.ngay.str[:7]).groupby(["thang", "huong"]).so_tien_vnd.sum().unstack(fill_value=0)
-    out["cash_12m"] = {"inflow": infl, "outflow": outfl, "receipts": receipts,
+    out["cash_12m"] = {"inflow": infl, "outflow": outfl, "receipts": receipts, "receipts_other": other,
                        "by_type": {f"{h}:{l}": float(v) for (h, l), v in by_type.items()},
                        "monthly": [{"thang": m, "vao": float(r.get("ghi_co", 0)), "ra": float(r.get("ghi_no", 0))}
                                    for m, r in tx_m.iterrows()],
@@ -152,7 +160,7 @@ def analyze(repo, case, tb: TraceBook, position, needed_by=None):
         "open": float(ar_open.con_lai_vnd.sum()), "overdue": float(overdue.con_lai_vnd.sum()), "overdue_count": int(len(overdue)),
         "confirmed_invoices": float(confirmed.con_lai_vnd.sum()), "due_13w": float(due13.con_lai_vnd.sum()),
         "top_customer": top.index[0] if len(top) else None, "top_share": top_share,
-        "supermarket_open": supermarket, "marketplace_open": mkt, "avg_terms_days": float(terms) if terms == terms else None,
+        "supermarket_open": supermarket, "marketplace_open": mkt, "avg_terms_days": float(terms) if terms is not None and terms == terms else None,
         "unconfirmed_anchor": float(unconfirmed_anchor.con_lai_vnd.sum()),
         "items": [{"id": r.invoice_id, "khach": r.ten_khach_hang, "loai": r.phan_loai_khach, "du_kien": str(r.due),
                    "con_lai": float(r.con_lai_vnd), "trang_thai": r.trang_thai, "xac_nhan": int(r.xac_nhan_cong_no)}

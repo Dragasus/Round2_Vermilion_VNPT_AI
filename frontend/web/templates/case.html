@@ -39,15 +39,6 @@
         {% if notice=='constraints' %}<p class="alert">That request was not understood. Try: “no collateral”, “no fintech”, “Bank A only”, “buyers must not know” or “money within 9 days”.</p>{% endif %}
         <form method="post" action="{{ url_for('constraints', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="ctext">What does the customer want from the loan?</label>
           <span class="inline"><input id="ctext" name="text" class="grow" maxlength="500" placeholder="No inventory as collateral, money within 9 days"><button>Apply</button></span></form>
-        <form method="post" enctype="multipart/form-data" action="{{ url_for('vnpt_voice', sme_id=r.sme_id) }}" class="voice" data-voice>{{ csrf_field() }}
-          <label for="vfile">Or the customer’s own words, as a voice note <span class="tag">VNPT SmartVoice</span>{% if vnpt.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}</label>
-          {% if vnpt.services.smartvoice %}<span class="inline"><input id="vfile" type="file" name="audio" accept="audio/*" class="grow" required>
-            <button type="button" class="quiet" data-rec hidden>Record</button><button>Transcribe and apply</button></span>
-          <small class="muted" data-rec-status>Vietnamese speech, up to 10 MB. The recording is sent to VNPT for this request only and is not kept.</small>
-          {% else %}<small class="muted">SmartVoice is not configured on this server (no VNPT keys).</small>{% endif %}
-          {% if voice_error %}<p class="err" role="alert">{{ voice_error }}</p>{% endif %}
-          {% if st.voice %}<p class="muted">Last voice note{% if st.voice.mode == 'mock' %} (MOCK){% endif %}: “{{ st.voice.text }}”{% if st.voice.found %}, read as: {{ st.voice.found if st.voice.found is string else st.voice.found|join(', ') }}{% else %}, no constraint found{% endif %}.</p>{% endif %}
-        </form>
         <form method="post" action="{{ url_for('whatif', sme_id=r.sme_id) }}">{{ csrf_field() }}<label for="wkind">What if an invoice is paid earlier or later?</label>
           <span class="inline"><select name="kind" id="wkind" aria-label="Invoice type"><option value="supplier">Customer pays supplier</option><option value="customer">Buyer pays customer</option></select>
           <select name="item" id="witem" class="grow" aria-label="Invoice">
@@ -60,6 +51,8 @@
       </div></details>
   </div>
   {% if v.tiles %}<dl class="dtiles">{% for t in v.tiles %}<div class="dt-{{ t.tone }}"><dt>{{ t.label }}</dt><dd>{{ fig(facts, t.key) }}</dd><small>{{ t.sub }}</small></div>{% endfor %}</dl>{% endif %}
+
+  {% include "_evidence.html" %}
 
   <div class="ov-grid">
     <div class="ov-main">
@@ -264,20 +257,6 @@
 
     {% if r.documents %}<h3>Documents</h3>
     <ul class="docs">{% for d in r.documents %}{% set mine = d.status!='co_san' and not d.fetch %}<li class="{{ 'miss' if mine else 'have' }}"><span>{{ d.name|replace(' / ',' or ') }}</span><small>{{ 'Customer to supply' if mine else ('On file' if d.status=='co_san' else 'Bank retrieves it') }}</small></li>{% endfor %}</ul>{% endif %}
-    <section class="aidocs" id="documents"><h3>Documents read by AI <span class="tag">VNPT SmartReader</span>{% if vnpt.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}</h3>
-      <p class="muted">Upload a VAT invoice (PDF or photo). The fields are read and matched against the customer’s receivables and bills, so you can confirm the figures behind the forecast. Reading a document never changes the forecast.</p>
-      {% if doc_error %}<p class="err" role="alert">{{ doc_error }}</p>{% endif %}
-      {% if vnpt.services.smartreader %}<form method="post" enctype="multipart/form-data" action="{{ url_for('vnpt_document', sme_id=r.sme_id) }}">{{ csrf_field() }}
-        <span class="inline"><input type="file" name="file" accept="application/pdf,image/*" class="grow" required aria-label="Invoice file"><button>Read invoice</button></span></form>
-      {% else %}<p class="muted">SmartReader is not configured on this server (no VNPT keys).</p>{% endif %}
-      {% if st.documents %}<div class="scroll"><table class="tbl"><thead><tr><th>Invoice</th><th>Date</th><th class="num">Total</th><th>Seller → buyer</th><th>Ledger check</th><th>To confirm</th></tr></thead><tbody>
-        {% for d in st.documents|reverse %}<tr><td>{{ d.number or '—' }}{% if d.mode == 'mock' %} <span class="tag warn">MOCK</span>{% endif %}<br><small class="muted">{{ d.file }}</small></td>
-          <td class="nw">{{ d.date|d if d.date else '—' }}</td><td class="num">{{ d.total|vnd if d.total is not none else '—' }}</td>
-          <td>{{ d.seller or '—' }} → {{ d.buyer or '—' }}</td>
-          <td class="{{ 'ok' if d.match.status == 'matched' else 'warn' }}">{{ d.match.text }}</td>
-          <td>{% if d.needs_review %}{{ d.needs_review|join(', ')|replace('_', ' ') }}{% else %}Nothing{% endif %}</td></tr>{% endfor %}
-      </tbody></table></div>{% endif %}
-    </section>
     {% if rec.lending %}<details class="more-sec"><summary>Cost by scenario and key dates</summary>
       <div class="split even"><div>{{ value_bars(v.costs_late) }}</div><div>{{ timeline(v.milestones) }}</div></div></details>{% endif %}
   </article>

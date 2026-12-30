@@ -138,6 +138,10 @@ def customer_page(result, ctx=None):
     if not need:
         page.update(headline="Your account has enough money for the next 26 weeks", situation=f"At its lowest it still holds about {_s(ctx, 'min_balance')}.",
                     advice="No need to borrow", reason="If a large payment is coming that is not in the forecast, tell your relationship manager so it can be recalculated.")
+        if d == "can_hoi_giay_to":  # reached only when the RM confirms the gap in the data and approves anyway
+            page.update(headline="We need your supplier orders to complete this forecast", situation="Your bank account alone does not show the stock you have ordered on credit for Tet.",
+                        advice="Send your largest supplier orders", reason="With one or two orders and their payment dates, we can tell you whether cash will run short.",
+                        todo=["Send your one or two largest supplier orders or invoices, with the date you must pay each"])
         page["gap"] = None
         page["insights"], page["insight_note"] = _insights(ctx, page, need)
         return page

@@ -79,13 +79,13 @@ def test_invoice_is_read_and_matched_to_the_receivable(agreed, mock):
     pdf = (DOCS / "demo_SYN-SME-0040_1.pdf").read_bytes()
     r = agreed.post("/case/SYN-SME-0040/document", data={"file": (io.BytesIO(pdf), "demo_SYN-SME-0040_1.pdf", "application/pdf")},
                     content_type="multipart/form-data")
-    assert r.status_code == 302 and r.headers["Location"].endswith("#documents")
+    assert r.status_code == 302 and r.headers["Location"].endswith("#papers")
     d = audit.get_state("SYN-SME-0040")["documents"][-1]
     assert d["number"] == truth["number"] and d["total"] == pytest.approx(truth["total"])
     assert d["match"]["status"] == "matched" and d["match"]["id"] == truth["source_invoice_id"]
     assert d["needs_review"] == [] and d["sum_ok"]
     html = agreed.get("/case/SYN-SME-0040").get_data(as_text=True)
-    assert "Documents read by AI" in html and truth["number"] in html and "Matches " in html
+    assert "Papers read so far" in html and truth["number"] in html and "Matches " in html
 
 
 def test_reading_a_document_never_changes_the_forecast_or_the_approval(agreed, mock):
@@ -120,15 +120,19 @@ def test_document_must_be_a_pdf_or_photo(agreed, mock):
     assert r.status_code == 302 and "PDF" in agreed.get(r.headers["Location"]).get_data(as_text=True)
 
 
-# ---------------------------------------------------------------- SmartVoice: the customer's words apply the same constraints
-def test_voice_note_becomes_constraints_and_withdraws_an_approval(agreed, mock):
+# ---------------------------------------------------------------- SmartVoice: the RM's note becomes proposals
+def test_voice_note_waits_for_the_rm_then_withdraws_an_approval(agreed, mock):
     from webutil import khach
     assert agreed.post("/api/cases/SYN-SME-0040/review", json={"status": "approved"}).status_code == 200
     r = agreed.post("/case/SYN-SME-0040/voice", data={"audio": (io.BytesIO(b"RIFF0000WAVE"), "note.wav", "audio/wav")},
                     content_type="multipart/form-data")
     assert r.status_code == 302
+    props = {p["kind"]: p for p in audit.get_state("SYN-SME-0040")["proposals"]}
+    assert set(props) == {"move", "prefs"} and "prefs" not in audit.get_scenario("SYN-SME-0040")
+    assert agreed.get(khach("SYN-SME-0040")).status_code == 200   # a proposal changes nothing
+    agreed.post("/case/SYN-SME-0040/evidence", data={"action": "confirm", "id": "WISHES"})
     prefs = audit.get_scenario("SYN-SME-0040")["prefs"]
-    assert prefs.get("no_collateral") and prefs.get("max_disb_days") == 9
+    assert prefs == {"max_disb_days": 9}
     assert agreed.get(khach("SYN-SME-0040")).status_code == 403   # new figures: the approval is withdrawn
     v = audit.get_state("SYN-SME-0040")["voice"]
     assert v["mode"] == "mock" and v["found"]

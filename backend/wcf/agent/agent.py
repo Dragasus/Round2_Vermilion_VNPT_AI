@@ -15,9 +15,11 @@ from . import guard, narrator, portfolio, ratelimit
 from .. import pii
 from .context import build_context
 from .llm import LLMError, complete, settings
-from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, FEW_SHOT_INJECTION, SYSTEM_PROMPT, TASKS, wrap
+from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, FEW_SHOT_INJECTION, NOTE_PROMPT, SYSTEM_PROMPT, TASKS, wrap
 from .. import prefs as PR
 from ..audit import ACTOR, log
+from ..evidence import note as NOTE
+from ..params import eval_date
 
 WITH_DISCLAIMER = ("customer_message", "rm_brief", "credit_memo", "owner_explain")
 
@@ -111,12 +113,12 @@ def run_task(task, result, case=None, question=None):
     return out
 
 
-def run_portfolio(question):
+def run_portfolio(question, result_for=None, rm=None):
     """Answer a question about the whole portfolio, from the radar figures shown on the page (wcf/agent/portfolio.py)."""
     question = (question or "").strip()[:500]
     if not question:
         raise ValueError("Question is missing")
-    ctx = portfolio.portfolio_context(question)
+    ctx = portfolio.portfolio_context(question, result_for, rm)
     out = _generate("portfolio_qa", ctx, None, question, lambda: portfolio.answer(ctx, question))
     out["cases"] = [{"code": c, "alias": f"DN-{c}"} for c in portfolio.asked_codes(question)]
     _log(out, "PORTFOLIO", question)
@@ -144,3 +146,29 @@ def read_constraints(text, sme_id, case=None):
             error = str(e)
     log("constraints_read", sme_id, {"text": pii.protect(sme_id, text), "constraints": found, "source": source, "error": error})
     return {"constraints": found, "text": PR.describe(found), "source": source, "error": error}
+
+
+def read_note(text, sme_id):
+    """An RM's note -> {"dates": payment-date changes, "constraints": loan wishes}. One model call for both.
+
+    The rules always run. The model's dates replace them only when they pass NOTE.check (the days or the date must be in the
+    note); its wishes go through prefs.clean. Everything stays a proposal until the RM confirms it."""
+    cfg = settings()
+    dates, wishes, source, error = NOTE.parse(text), PR.parse_text(text), "rules", None
+    limited = ratelimit.take(ACTOR.get()) if cfg["provider"] != "offline" and (text or "").strip() else None
+    if limited:
+        source, error = "rules_rate_limited", ratelimit.message(limited)
+    elif cfg["provider"] != "offline" and (text or "").strip():
+        masked = pii.Masker(sme_id).mask(text)
+        try:
+            answer = complete(NOTE_PROMPT.replace("{today}", eval_date().isoformat()), [{"role": "user", "content": wrap("rm_note", masked)}], cfg)
+            m = re.search(r"\{.*\}", answer, re.S)
+            got = json.loads(m.group(0)) if m else {}
+            found = NOTE.check(got.get("dates"), masked) if isinstance(got, dict) else []
+            more = PR.clean(got.get("wishes")) if isinstance(got, dict) else {}
+            if found or more:
+                dates, wishes, source = found or dates, {**wishes, **more}, "model"
+        except (LLMError, ValueError) as e:
+            error = str(e)
+    log("note_read", sme_id, {"text": pii.protect(sme_id, text), "dates": len(dates), "constraints": wishes, "source": source, "error": error})
+    return {"dates": dates, "constraints": wishes, "source": source, "error": error}

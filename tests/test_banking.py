@@ -52,8 +52,8 @@ def test_bank_value_for_a_recommended_hostbank_product(cases):
     assert b["parts"][0]["lgd"] == 0.20 and b["parts"][0]["pd"] == 0.10  # receivable-backed, CIC group 2
 
 
-def test_bank_value_shows_the_hostbank_alternative_but_never_changes_the_ranking(cases):
-    r = cases["SYN-SME-0040"]
+def test_bank_value_shows_the_hostbank_alternative_but_never_changes_the_ranking(market):
+    r = market("SYN-SME-0040")
     b = r["recommendation"]["bank_value"]
     assert b["code"].startswith("P-A-") and "alternative" in b["basis"]
     assert not r["recommendation"]["ranked"][0]["code"].startswith("P-A-")  # the market product stays first
@@ -71,15 +71,15 @@ def test_bank_value_stays_off_the_customer_page(cases):
 
 
 # ---------------------------------------------------------------- second business review
-def test_hostbank_comparison_states_direction_and_coverage():
+def test_hostbank_comparison_states_direction_and_coverage(market):
     from wcf.agent.context import build_context
     from wcf.agent import narrator
-    txt = narrator._hostbank(build_context(run_case("SYN-SME-0024")))
+    txt = narrator._hostbank(build_context(market("SYN-SME-0024")))
     assert "proposed plan -" not in txt and "cheaper" in txt and "covers only" in txt
 
 
-def test_hostbank_alternative_prefers_coverage_and_always_names_a_condition():
-    a = run_case("SYN-SME-0024")["recommendation"]["hostbank_alt"]
+def test_hostbank_alternative_prefers_coverage_and_always_names_a_condition(market):
+    a = market("SYN-SME-0024")["recommendation"]["hostbank_alt"]
     assert a["what_would_make_it_better"] and a.get("main_blocked")
 
 
@@ -90,8 +90,8 @@ def test_recommended_plan_is_rank_one():
             assert rec["plan"]["rank"] == 1, s
 
 
-def test_missing_papers_that_cannot_be_ready_in_time_are_flagged():
-    w = {x["code"]: x for x in run_case("SYN-SME-0006")["recommendation"]["warnings"]}
+def test_missing_papers_that_cannot_be_ready_in_time_are_flagged(market):
+    w = {x["code"]: x for x in market("SYN-SME-0006")["recommendation"]["warnings"]}
     assert w["R11"]["level"] == "high"
 
 
