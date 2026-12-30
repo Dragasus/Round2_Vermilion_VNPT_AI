@@ -3,7 +3,7 @@
 {% block title %}Questions and results{% endblock %}
 {% macro row(v) %}<tr><td data-l="Customer"><a href="{{ url_for('case_page', sme_id=v.sme_id) }}">{{ v.alias }}</a><small>{{ v.industry or '' }}</small></td><td data-l="Start by">{{ v.start_by|d if v.start_by else '–' }}</td><td data-l="Submit by"><b>{{ v.submit_by|d if v.submit_by else '–' }}</b></td><td data-l="Product">{{ v.product }}</td><td class="num" data-l="Amount">{{ v.amount|vnd }}</td><td data-l="Next">{{ v.next }}</td></tr>{% endmacro %}
 {% block body %}
-{% set trig = {'nightly': 'Nightly', 'rm': 'Asked by an RM', 'paper': 'Paper confirmed or removed', 'start': 'Baseline'} %}
+{% set trig = {'nightly': 'Nightly', 'rm': 'Asked by an RM', 'paper': 'Paper confirmed or removed', 'consent': 'Consent withdrawn', 'start': 'Baseline'} %}
 <header class="wb-page"><div><h1>Questions and results</h1><p>“Eligible” means the file can be submitted for assessment. It is not a credit decision.</p></div></header>
 
 <section class="pn" id="one"><header><h2>Is this customer eligible?</h2></header>

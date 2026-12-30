@@ -19,6 +19,7 @@ import hmac
 import io
 import json
 import os
+import time
 import uuid
 from collections import OrderedDict
 import sys
@@ -32,7 +33,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from wcf import audit, feedback, fmt, identity, pii, radar, review as rm_review, summary  # noqa: E402
+from wcf import audit, feedback, fmt, identity, pii, radar, runs, review as rm_review, summary  # noqa: E402
 from wcf import prefs as PR  # noqa: E402
 from wcf.agent.agent import read_constraints, run_portfolio, run_task  # noqa: E402
 from wcf.agent.llm import settings as llm_settings  # noqa: E402
@@ -116,6 +117,7 @@ def _local(url, default="/"):
 @app.before_request
 def _who():
     """Only the frontend may call (service token), and it names the RM; nothing in the body can change who acts."""
+    audit.STARTED.set(time.time())
     if request.endpoint in ("intake_step", "vnpt_ekyc"):
         request.max_content_length = 42 * 1024 * 1024  # four files of up to 10 MB each
     if SERVICE_TOKEN and request.endpoint != "healthz":
@@ -243,7 +245,7 @@ def _sens(sme_id, res):
 
 
 def _history(sme_id):
-    keep = {"rm_review", "rm_draft_saved", "evidence_confirmed", "rm_draft_cleared", "review_reset", "rm_review_blocked", "consent_recorded"}
+    keep = {"rm_review", "rm_draft_saved", "evidence_confirmed", "rm_draft_cleared", "review_reset", "rm_review_blocked", "consent_recorded", "consent_withdrawn"}
     return [audit_row(x) for x in audit.read_log(sme_id) if x["event"] in keep][:8]
 
 
@@ -278,9 +280,31 @@ def case_page(sme_id):
 @app.post("/case/<sme_id>/consent")
 def consent(sme_id):
     _case_or_404(sme_id)
+    if audit.has_consent(sme_id):  # an old consent page left open: it cannot undo a consent by accident
+        return redirect(url_for("case_page", sme_id=sme_id))
     audit.record_consent(sme_id, request.form.get("cic") == "on", request.form.get("data") == "on")
     if not audit.has_consent(sme_id):
         return page_model("consent.html", sme_id=sme_id, st=audit.get_state(sme_id), error="Both consents are needed to continue."), 422
+    return redirect(url_for("case_page", sme_id=sme_id))
+
+
+def _withdraw(sme_id):
+    if audit.get_scenario(sme_id).get("facts"):
+        runs.ensure()  # a run to compare with, before the papers go
+    out = audit.withdraw_consent(sme_id)
+    if out and out["papers_in_forecast"]:  # the portfolio must stop counting the papers too
+        runs.run("consent", sme_id)
+    return out
+
+
+@app.post("/case/<sme_id>/consent/withdraw")
+def consent_withdraw(sme_id):
+    """The RM records that the customer took the consent back. No version check: a withdrawal always goes through."""
+    _case_or_404(sme_id)
+    if request.form.get("sure") != "on":
+        abort(422, description="Tick the box to confirm that the customer asked to withdraw consent")
+    if not _withdraw(sme_id):
+        abort(409, description="There is no consent to withdraw on this case")
     return redirect(url_for("case_page", sme_id=sme_id))
 
 
@@ -595,7 +619,7 @@ def flags_csv():
                     headers={"Content-Disposition": "attachment; filename=ho_so_gan_co.csv"})
 
 
-EVENTS = {"consent_recorded": "Consent recorded", "agent_call": "AI answer", "constraints_read": "Customer constraints read", "document_read": "Document read", "note_read": "RM note read",
+EVENTS = {"consent_recorded": "Consent recorded", "consent_withdrawn": "Consent withdrawn", "agent_call": "AI answer", "constraints_read": "Customer constraints read", "document_read": "Document read", "note_read": "RM note read",
           "intake_created": "Submission link created", "intake_consent": "Owner agreed on the link", "intake_submitted": "Owner sent the file", "owner_replied": "Owner replied",
           "ekyc_checked": "Identity checked", "ekyc_failed": "Identity check failed", "document_failed": "Document not read",
           "evidence_confirmed": "Evidence confirmed", "evidence_rejected": "Evidence rejected", "scenario_set": "Forecast recalculated",
@@ -643,6 +667,10 @@ def audit_row(x):
         s = ("Passed" if d.get("passed") else "Not passed") + {"same": "; is the legal representative", "different": "; not the representative on the registration", "not_read": "; registration not read"}.get(d.get("representative"), "")
     elif ev == "consent_recorded":
         s = f"CIC check: {'yes' if d.get('cic') else 'no'}; financial data use: {'yes' if d.get('data_sharing') else 'no'}"
+    elif ev == "consent_withdrawn":
+        n = d.get("papers_in_forecast") or 0
+        s = "; ".join(x for x in ("the customer's data on the case was deleted", "approved advice closed" if d.get("advice_closed") else "",
+                                  "submission link closed" if d.get("link_closed") else "", f"{fmt.count(n, 'confirmed paper')} taken out of the forecast" if n else "") if x)
     elif ev == "pii_revealed":
         s = f"Viewed {fmt.count(d.get('count', 0), 'real detail')}: {', '.join(d.get('tokens') or [])}"
     elif ev == "bulk_review":
@@ -715,6 +743,12 @@ def api_radar():
 def api_consent(sme_id):
     _case_or_404(sme_id)
     b = _body()
+    if b.get("cic") is False or b.get("data_sharing") is False:
+        out = _withdraw(sme_id)
+        if out:
+            return jsonify({"withdrawn": True, **out})
+    if audit.has_consent(sme_id) and not (b.get("cic") is True and b.get("data_sharing") is True):
+        return _err(422, "Send cic and data_sharing: both true to record consent, false to withdraw it")
     c = audit.record_consent(sme_id, b.get("cic") is True, b.get("data_sharing") is True, current_rm())
     return jsonify(c), (200 if audit.has_consent(sme_id) else 422)
 

@@ -35,6 +35,8 @@ def find(token):
 
 def update(sme_id, **kw):
     link = {**(audit.get_state(sme_id).get("intake") or {}), **kw}
+    if not link.get("token"):
+        return link  # closed by a withdrawal while the owner was sending: nothing to update
     return audit.set_extra(sme_id, "intake", link)
 
 

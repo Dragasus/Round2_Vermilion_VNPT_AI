@@ -18,6 +18,9 @@ RUNTIME = Path(os.environ.get("WCF_RUNTIME_DIR", ROOT / "runtime"))
 _lock = threading.RLock()  # re-entrant: a reader inside a locked update does not block itself
 # Who is acting in this request: the RM code picked on the web (demo) or the SSO user (real system). Set by the web layer.
 ACTOR = contextvars.ContextVar("actor", default=None)
+STARTED = contextvars.ContextVar("started", default=None)  # when this request began: a slow upload must not outlive a withdrawal
+# What the customer gave, or what was made from it. All of it goes when consent is withdrawn; decisions, flags and the log stay.
+GIVEN = ("consent", "intake", "ekyc", "proposals", "documents", "voice", "scenario", "draft", "reply")
 
 
 def who(actor=None):
@@ -149,9 +152,41 @@ def set_extra(sme_id, key, value):
     with _lock:
         st = _load()
         s = st.setdefault(sme_id, {"consent": None, "review": None})
+        if STARTED.get() and (s.get("withdrawn") or {}).get("at", 0) > STARTED.get():
+            return value  # the customer withdrew while this was being read: keep nothing
         s[key] = value
         _save(st)
     return value
+
+
+def can_withdraw(s):
+    """Something to withdraw: a recorded consent, a consent given on the link, or an identity check already made."""
+    return bool(s.get("consent") or (s.get("intake") or {}).get("consent") or s.get("ekyc"))
+
+
+def withdraw_consent(sme_id, actor=None):
+    """The customer takes the consent back: both customer links close and what the customer sent is deleted, in one step.
+    Returns what was closed and deleted, or None when there was nothing to withdraw."""
+    with _lock:
+        st = _load()
+        s = st.get(sme_id) or {}
+        if not can_withdraw(s):
+            return None
+        rv = s.get("review") or {}
+        out = {"advice_closed": rv.get("status") == "approved", "link_closed": bool(s.get("intake")),
+               "papers_in_forecast": len((s.get("scenario") or {}).get("facts") or []), "identity_deleted": bool(s.get("ekyc"))}
+        for k in GIVEN:
+            s.pop(k, None)
+        s["consent"] = None
+        if rv.get("status") == "flagged":
+            rv["changed"] = "Consent withdrawn"  # the flag is the bank's own record of a decision
+        else:
+            s["review"] = None
+        s["withdrawn"] = {"by": who(actor), "ts": _now(), "at": time.time()}
+        _touch(s, "consent withdrawn", actor)
+        _save(st)
+    log("consent_withdrawn", sme_id, out)
+    return out
 
 
 def has_consent(sme_id):

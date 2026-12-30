@@ -1,0 +1,14 @@
+{# The customer takes the consent back. Closed by default and confirmed with a tick: what the customer sent is deleted for good.
+   Needs sme_id. #}
+<details class="more"><summary>The customer withdraws consent</summary>
+  <p>Do this as soon as the customer asks. It takes effect at once:</p>
+  <ul>
+    <li>The analysis closes, and so do the customer’s submission link and any approved advice they can open.</li>
+    <li>The identity result, papers, voice notes, assumptions and draft on this case are deleted. This cannot be undone.</li>
+    <li>Past decisions, flags and the log are kept as the bank’s record.</li>
+  </ul>
+  <form method="post" action="{{ url_for('consent_withdraw', sme_id=sme_id) }}">{{ csrf_field() }}
+    <label class="chk"><input type="checkbox" name="sure" required> The customer asked to withdraw consent.</label>
+    <button class="danger">Withdraw consent and delete the data</button>
+  </form>
+</details>

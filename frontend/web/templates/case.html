@@ -266,7 +266,7 @@
   <aside class="review-col">
     <section class="blk"><h3>Before sending to the customer</h3>
       <ul class="pre">
-        <li class="{{ 'ok' if st.consent else 'no' }}">Consent to CIC check and data use {{ 'recorded ' ~ (st.consent.ts|d) if st.consent else 'not yet' }}</li>
+        <li class="{{ 'ok' if st.consent else 'no' }}">Consent to CIC check and data use {{ 'recorded ' ~ (st.consent.ts|d) if st.consent else 'not yet' }}{% if st.consent %}. <a href="{{ url_for('customer_profile', sme_id=sme_id) }}#consent">Withdraw</a>{% endif %}</li>
         {% if block %}<li class="no"><b>Approval blocked by {{ block|length }} data contradictions</b>: {{ block|map(attribute='title')|map('lcap')|join('; ') }}. To approve, confirm that you verified this and note how.</li>{% endif %}
         <li class="{{ 'ok' if q.ok else ('no' if block else 'warn') }}">Data checks: {{ q.summary|lcap }}</li>
         {% if rec.lending %}<li class="{{ 'ok' if v.repay_ok else 'warn' }}">{{ 'The repayment source is confirmed receivables' if v.repay_ok else 'Repayment source not verified: state the condition in the customer version' }}</li>{% endif %}

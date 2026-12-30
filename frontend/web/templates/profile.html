@@ -17,7 +17,7 @@
 <div class="cw">
   <nav class="subnav" aria-label="On this page">
     <a href="#quality">To verify</a><a href="#kpi">Key figures</a><a href="#identity">Identity</a><a href="#business">Business</a>
-    <a href="#credit">Credit</a><a href="#parties">Counterparties</a><a href="#docs">Documents and sources</a>
+    <a href="#credit">Credit</a><a href="#parties">Counterparties</a><a href="#docs">Documents and sources</a><a href="#consent">Consent</a>
   </nav>
 
   <section class="pn" id="quality" aria-labelledby="h-q">
@@ -73,9 +73,9 @@
         <tr><td>Months with negative EBITDA</td><td class="n{{ ' neg' if facts.loss_months.value }}">{{ facts.loss_months.value }}/{{ p.months|length }}</td><td class="src2">Monthly reports</td></tr>
         <tr><td>Customer payments into the account, 12 months</td><td class="n">{{ fig(facts,'tx_customer_receipts_12m',tr=true) }}</td><td class="src2">Statements</td></tr>
         <tr><td>Business spending, 12 months</td><td class="n">{{ fig(facts,'tx_outflow_12m',tr=true) }}</td><td class="src2">Statements</td></tr>
-        <tr><td>Days sales outstanding</td><td class="n">{{ cx.dso|round|int }} days</td><td class="src2">Receivables ledger</td></tr>
-        <tr><td>Days payables outstanding</td><td class="n">{{ cx.dpo|round|int }} days</td><td class="src2">Payables ledger</td></tr>
-        <tr><td>Days inventory</td><td class="n">{{ cx.dio }} days</td><td class="src2">{% if cx.assumption %}<span class="tag t-est" title="{{ cx.assumption }}">Assumption</span>{% else %}Loan application{% endif %}</td></tr>
+        <tr><td>Days sales outstanding</td><td class="n">{{ (cx.dso|round|int ~ " days") if cx.dso is not none else "Not enough data" }}</td><td class="src2">Receivables ledger</td></tr>
+        <tr><td>Days payables outstanding</td><td class="n">{{ (cx.dpo|round|int ~ " days") if cx.dpo is not none else "Not enough data" }}</td><td class="src2">Payables ledger</td></tr>
+        <tr><td>Days inventory</td><td class="n">{{ (cx.dio ~ " days") if cx.dio is not none else "Not enough data" }}</td><td class="src2">{% if cx.assumption %}<span class="tag t-est" title="{{ cx.assumption }}">Assumption</span>{% else %}Loan application{% endif %}</td></tr>
         <tr><td>Cash conversion cycle</td><td class="n">{{ fig(facts,'ccc_days') }}</td><td class="src2"><span class="tag t-est">Estimate</span></td></tr>
       </tbody>
     </table>
@@ -168,6 +168,12 @@
         <h3>Not in the data</h3>
         <ul class="miss">{% for m in p.sources.missing %}<li>{{ m }}</li>{% endfor %}</ul></div>
     </div>
+  </section>
+
+  <section class="pn" id="consent" aria-labelledby="h-cs">
+    <header><h2 id="h-cs">Data consent</h2>{% if st.consent %}<span class="meta">Recorded {{ st.consent.ts|d }} by {{ rm_name(st.consent.by) }}</span>{% endif %}</header>
+    <p>The customer agreed to the CIC check and to the use of their financial data for this analysis.</p>
+    {% include "_withdraw.html" %}
   </section>
 </div>
 {% include "_decision.html" %}

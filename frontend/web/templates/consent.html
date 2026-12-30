@@ -4,6 +4,8 @@
 <section class="panel narrow">
   <h1>Has customer {{ alias(sme_id) }} consented?</h1>
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  {% set wd = (st or {}).withdrawn %}{% set held = st and (st.consent or (st.intake or {}).consent or st.ekyc) %}
+  {% if wd and not held %}<p class="alert" role="status"><b>The customer withdrew consent</b> on {{ wd.ts|d }} at {{ wd.ts[11:16] }}, recorded by {{ rm_name(wd.by) }}. Their links are closed and the data they sent is deleted. Continue only if they agree again.</p>{% endif %}
   <section class="blk"><h2>The customer sends the file</h2>
     <p>The owner gives consent, proves who they are and sends the papers on their own phone. You check what was read.</p>{% include "_intake.html" %}</section>
   <h2 class="or">Or do it together at the counter</h2>
@@ -42,5 +44,6 @@
     <p class="muted">This is test data, so consent is assumed. The log records who ticked the boxes and when.</p>
     <button class="primary">Record consent and view analysis</button>
   </form>
+  {% if held %}{% include "_withdraw.html" %}{% endif %}
 </section>
 {% endblock %}

@@ -2,7 +2,8 @@
 
 The rules and parameters are fixed: they change only when the bank changes a version (review.rules_version).
 The figures are not: every run recalculates the whole portfolio from the data of that day and the papers confirmed so far.
-A run starts each night (scripts/nightly_run.py), when an RM asks for it, and after each confirmed or removed paper.
+A run starts each night (scripts/nightly_run.py), when an RM asks for it, after each confirmed or removed paper,
+and when a withdrawn consent takes papers out.
 No language model takes part."""
 import json
 import os
@@ -37,7 +38,7 @@ def ensure():
 
 
 def run(trigger, sme_id=None):
-    """Recalculate, compare with the run before, keep the result. trigger: "nightly" | "rm" | "paper" | "start"."""
+    """Recalculate, compare with the run before, keep the result. trigger: "nightly" | "rm" | "paper" | "consent" | "start"."""
     t = time.perf_counter()
     rows = radar.scan()["rows"]
     now = {r["sme_id"]: [r["group"], round(r["need"]), r["first_week"]] for r in rows}

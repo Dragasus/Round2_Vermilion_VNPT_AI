@@ -191,6 +191,7 @@ PAGES = [  # (rule, endpoint, methods): the same paths and endpoint names as the
     ("/", "index", ["GET"]),
     ("/case/<sme_id>", "case_page", ["GET"]),
     ("/case/<sme_id>/consent", "consent", ["POST"]),
+    ("/case/<sme_id>/consent/withdraw", "consent_withdraw", ["POST"]),
     ("/case/<sme_id>/ekyc", "vnpt_ekyc", ["POST"]),
     ("/case/<sme_id>/document", "vnpt_document", ["POST"]),
     ("/case/<sme_id>/voice", "vnpt_voice", ["POST"]),
