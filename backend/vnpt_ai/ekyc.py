@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .base import FileLike, IDGClient, new_client_session, new_token
+from .base import FileLike, IDGClient, new_client_session, new_token, together
 
 
 @dataclass
@@ -58,13 +58,10 @@ class EKYC(IDGClient):
         return (await self.request("POST", "/ai/v1/face/compare", json=body)).get("object") or {}
 
     async def verify_owner(self, front: FileLike, back: FileLike, selfie: FileLike) -> OwnerCheck:
-        f = (await self.upload(front, title="ocr front"))["hash"]
-        b = (await self.upload(back, title="ocr back"))["hash"]
-        s = (await self.upload(selfie, title="face"))["hash"]
-        ocr = await self.ocr_id(f, b)
-        card = await self.card_liveness(f)
-        face = await self.face_liveness(s)
-        cmp_ = await self.compare(f, s)
+        # three uploads together, then the four checks together: the owner waits for two calls, not seven
+        f, b, s = (x["hash"] for x in await together(self.upload(front, title="ocr front"), self.upload(back, title="ocr back"),
+                                                     self.upload(selfie, title="face")))
+        ocr, card, face, cmp_ = await together(self.ocr_id(f, b), self.card_liveness(f), self.face_liveness(s), self.compare(f, s))
         warnings: list[str] = []
         for key in ("warning", "general_warning"):
             w = ocr.get(key)

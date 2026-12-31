@@ -9,7 +9,7 @@
 {% macro step(n, id, title, done) %}<h2 id="{{ id }}"><span class="sn {{ 'done' if done }}">{{ '✓' if done else n }}</span>{{ title }}</h2>{% if error and at == id %}<p class="err" role="alert">{{ error }}</p>{% endif %}{% endmacro %}
 {% block body %}
 {% set mock = vnpt.mode == 'mock' %}{% set act = '/ho-so/' ~ token ~ '/' %}
-{% set id_ok = ek and ek.passed %}{% set id_done = ek or tries <= 0 or not vnpt.services.ekyc %}
+{% set id_ok = ek and ek.passed %}{% set id_done = ek or link.id_down or tries <= 0 or not vnpt.services.ekyc %}
 <article class="sub" id="top">
   <h1>{{ 'Ngân hàng đã nhận hồ sơ' if link.submitted else 'Gửi hồ sơ trong 4 bước' }}</h1>
   <p class="muted">Mã hồ sơ {{ code }}. Liên kết dùng được đến {{ link.expires|d }}.{% if mock %} <span class="tag warn">BẢN GIẢ LẬP</span>{% endif %}</p>

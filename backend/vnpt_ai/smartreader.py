@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .base import FileLike, IDGClient, VNPTError, new_client_session, new_token
+from .parsers import NEEDED, fill_from_text, is_empty, text_lines
 
 P = "/rpa-service/aidigdoc"
 
@@ -37,8 +38,9 @@ def _extraction(res: dict, file_hash: str) -> Extraction:
 class SmartReader(IDGClient):
     service = "SMARTREADER"
 
-    async def _extract(self, endpoint: str, file: FileLike, *, details: bool = False, **extra: Any) -> Extraction:
-        up = await self.upload(file)
+    async def _extract(self, endpoint: str, file: FileLike | dict, *, details: bool = False, **extra: Any) -> Extraction:
+        """`file` can also be the answer of an earlier upload, to read the same file again without sending it twice."""
+        up = file if isinstance(file, dict) else await self.upload(file)
         body = {"file_hash": up["hash"], "file_type": str(up["fileType"]).lower(), "token": new_token(),
                 "client_session": new_client_session(), "details": details, **extra}
         res = await self.request("POST", f"{P}{endpoint}", json=body)
@@ -48,6 +50,30 @@ class SmartReader(IDGClient):
     async def vat_invoice(self, file: FileLike, *, details: bool = False) -> Extraction:
         """Hóa đơn GTGT -> invoice_number, issued_date, seller_*, buyer_*, totals, line items in `details`."""
         return await self._extract("/v1/ocr/hoa-don-gtgt", file, details=details)
+
+    async def read_invoice(self, file: FileLike) -> Extraction:
+        """vat_invoice; when it leaves the number or the tax empty, the plain text of the same page fills the gaps (one more paid page)."""
+        up = await self.upload(file)
+        ex = await self._extract("/v1/ocr/hoa-don-gtgt", up, details=True)
+        if any(is_empty(ex.fields.get(k)) for k in NEEDED):
+            try:
+                scan = await self._extract("/v1/ocr/scan", up, details=True)
+            except VNPTError:
+                return ex  # the first reading stands; what is missing is listed for the RM
+            ex.fields = fill_from_text(ex.fields, text_lines(scan.fields))
+        return ex
+
+    async def read_registration(self, file: FileLike, *, household: bool = False) -> Extraction:
+        """The registration's fields, plus the page's lines under "text_lines" when no representative was read."""
+        up = await self.upload(file)
+        ex = await self._extract("/v1/ocr/dang-ky-ho-kinh-doanh" if household else "/v1/ocr/dang-ky-kinh-doanh", up)
+        if all(is_empty(v if not isinstance(v, list) else "".join(map(str, v))) for k, v in ex.fields.items()
+               if "dai_dien" in k.lower() and "ten" in k.lower()):
+            try:
+                ex.fields["text_lines"] = [t for t, _ in text_lines((await self._extract("/v1/ocr/scan", up, details=True)).fields)]
+            except VNPTError:
+                pass  # shown to the RM as "not read"
+        return ex
 
     async def business_registration(self, file: FileLike | list[FileLike], *, details: bool = False) -> Extraction:
         """Giấy ĐKKD (công ty). A list of images is sent as page_hashes."""
@@ -81,6 +107,7 @@ class SmartReader(IDGClient):
         """Start a job, poll until the result link is ready. exporter: json | docx | xlsx | xlsx_nsheet.
 
         Returns the result object; object['link'] is a pre-signed download URL (no keys needed)."""
+        self.deadline = time.monotonic() + timeout + self.timeout  # a long job: not bound by the page's waiting time
         up = await self.upload(file)
         body = {"file_hash": up["hash"], "file_type": str(up["fileType"]).lower(), "token": new_token(),
                 "client_session": new_client_session(), "details": True, "exporter": exporter}

@@ -12,18 +12,18 @@ FRONT = ROOT / "frontend" / "web"
 
 
 def test_wire_format_is_the_same_file_on_both_sides():
-    assert (ROOT / "backend" / "api" / "wire.py").read_text() == (FRONT / "wire.py").read_text()
+    assert (ROOT / "backend" / "api" / "wire.py").read_text(encoding="utf-8") == (FRONT / "wire.py").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("name", ["fmt.py", "labels.py"])
 def test_display_helpers_are_the_same_on_both_sides(name):
     """The frontend formats figures with the same code the engine uses in its sentences."""
-    assert (ROOT / "backend" / "wcf" / name).read_text() == (FRONT / name).read_text()
+    assert (ROOT / "backend" / "wcf" / name).read_text(encoding="utf-8") == (FRONT / name).read_text(encoding="utf-8")
 
 
 def test_frontend_never_imports_the_engine():
     for f in FRONT.glob("*.py"):
-        tree = ast.parse(f.read_text())
+        tree = ast.parse(f.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             mods = [a.name for a in node.names] if isinstance(node, ast.Import) else ([node.module or ""] if isinstance(node, ast.ImportFrom) else [])
             for m in mods:

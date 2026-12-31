@@ -79,7 +79,7 @@ backend/                 vermilion-api
 frontend/                vermilion-web
   web/app.py             sign-in, CSRF, security headers, forwards pages and forms
   web/templates, static  pages, charts, voice recorder
-tests/                   371 tests, the whole system end to end (frontend with the backend in-process)
+tests/                   428 tests, the whole system end to end (frontend with the backend in-process)
 docs/                    architecture, API, deploy, data, VNPT integration, prompts, parameters, testing
 render.yaml              Render Blueprint (two services)
 .github/workflows/ci.yml tests on every push

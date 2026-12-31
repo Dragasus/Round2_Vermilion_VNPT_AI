@@ -34,7 +34,7 @@ async def main(cmd: str, args: list[str]) -> int:
     try:
         if cmd == "reader-invoice":
             async with SmartReader() as sr:
-                ex = await sr.vat_invoice(args[0])
+                ex = await sr.read_invoice(args[0])
             rec = invoice_to_record(ex.fields)
             print("OK invoice", rec["invoice_number"], rec["issue_date"], "total", rec["total_vnd"], "review", rec["needs_review"], "warnings", ex.warnings)
         elif cmd == "reader-table":

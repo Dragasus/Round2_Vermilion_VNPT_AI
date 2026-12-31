@@ -10,7 +10,7 @@ carries a fallback (the single product) with the last date to switch to it.
 """
 from datetime import timedelta
 
-from .evaluate import _date, evaluate_products, timing
+from .evaluate import _date, evaluate_products, open_bills, timing
 from .fmt import num
 from .forecast import cash_position, simulate_financing, week_dates, week_of
 from .params import P
@@ -101,16 +101,17 @@ def build_plan(repo, case, fc, base_pos, scenario, as_of, prefs, analysis, basel
     """baseline = {'code','name','cost','submit_by','start_by'} of the single recommended product."""
     user_moves = list((scenario or {}).get("moves", []))
     pos0 = cash_position(case, fc, scenario)
-    tm0 = timing(case, pos0, as_of, base_pos)
+    on_file = open_bills(repo, case.sme_id)
+    tm0 = timing(case, pos0, as_of, base_pos, on_file)
     best = None
     for bills, ext in _variants(analysis, pos0, tm0):
         moves = []
         for b in bills:
             new = b["due"] + timedelta(days=ext)
             moves.append({"direction": "outflow", "amount": b["con_lai"], "from_week": week_of(b["due"]), "to_week": week_of(new),
-                          "to_date": new.isoformat(), "label": f"Extend {b['id']} by {ext} days"})
+                          "to_date": new.isoformat(), "item": b["id"], "label": f"Extend {b['id']} by {ext} days"})
         pos = cash_position(case, fc, {"moves": user_moves + moves}) if moves else pos0
-        tm = timing(case, pos, as_of, base_pos)
+        tm = timing(case, pos, as_of, base_pos, on_file)
         common = {"bills": bills, "days": ext, "pos": pos, "tm": tm}
         if pos["need"] == 0:
             after = simulate_financing(pos, [], [])

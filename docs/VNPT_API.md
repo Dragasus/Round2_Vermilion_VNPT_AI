@@ -56,7 +56,8 @@ Trường nào thiếu hoặc có `confidence_score` dưới 0,8 (khi `details=t
 ## 4. SmartBot: việc cần làm trên console (BA-03)
 
 1. Vào console-smartbot.vnpt.vn, tạo bot theo mẫu "Trợ lý GenAI", rồi lấy `bot_id` đưa vào `.env`.
-2. Bật "tri thức nâng cao" trong cài đặt bot. Không bật thì `settings.system_prompt` bị bỏ qua.
+2. Cài đặt, tab "Tri thức nâng cao": bật **"Tính năng truyền Prompt trong API"** (không bật thì `settings.system_prompt` bị bỏ qua), tắt nguồn tham khảo.
+   Kịch bản "Trả lời mặc định": thay thẻ Tri thức bằng thẻ **LLM Action** (model Nâng cao, prompt chỉ chuyển tiếp `{query}`) và thẻ Văn bản `{{llm_action_text}}`, rồi bấm **Cập nhật**. Để nguyên thẻ Tri thức với kho trống thì bot luôn trả "Xin lỗi tôi chưa có đủ thông tin". Đội đã tạo sẵn bot **VERMILION** theo cách này.
 3. Ngân hàng dữ liệu → tạo nhóm tri thức → upload tài liệu chính sách sản phẩm giả lập (PDF, DOCX, Excel, JSON, txt) → huấn luyện.
 4. Tạo biến trùng tên với các biến mình gửi trong `metadata.button_variables`, ví dụ `shortfall_vnd`, `first_short_week`, `recommended_option`. Giá trị luôn là chuỗi.
 5. Thêm "Thẻ tri thức" ở bước trả lời để LLM tổng hợp câu trả lời từ tri thức và biến.
@@ -111,7 +112,32 @@ python backend/scripts/smoke_vnpt.py reader-invoice samples/hoa-don-gtgt_sample.
 python backend/scripts/smoke_vnpt.py voice samples/eLabs-1.wav
 python backend/scripts/smoke_vnpt.py bot "Xin chào"
 python backend/scripts/smoke_vnpt.py ekyc front.jpg back.jpg selfie.jpg   # giấy tờ của người đã đồng ý
+# Đo độ chính xác và thời gian trên bộ giấy tờ mẫu (số liệu cho tiêu chí 1.2 và 3.3), ghi ra backend/reports/vnpt_live.json:
+python backend/scripts/check_vnpt_live.py --invoices 2                    # thử ít trước cho đỡ tốn lượt
+python backend/scripts/check_vnpt_live.py --voice ghi-chu.wav             # đủ 10 hóa đơn, sao kê, ĐKKD, SmartBot, giọng nói (kèm ghi-chu.txt là lời đúng)
 ```
+
+**Đã gọi thật ngày 31/12/2026** bằng khóa của đội, trên giấy tờ giả lập có bố cục do đội tự vẽ:
+
+| Dịch vụ | Kết quả |
+|---|---|
+| SmartReader, 10 hóa đơn | 70/70 trường đúng (số, ngày, hai mã số thuế, tiền hàng, thuế, tổng), 1,4 đến 3,3 giây mỗi tờ |
+| SmartReader, sao kê | 27 dòng tiền vào, tổng khớp 3.841.688.000đ, 2,0 giây |
+| SmartReader, đăng ký doanh nghiệp | Đọc đúng người đại diện, 2,1 giây |
+| eKYC | Khóa được chấp nhận; ảnh giữ chỗ bị từ chối đúng. Chưa thử với căn cước thật |
+| SmartVoice | 2 đoạn ghi âm giọng máy tiếng Việt: nghe đúng cả hai, "mười lăm ngày" thành "15 ngày", 0,2 đến 1,7 giây. Chưa thử giọng người thật |
+| SmartBot (`llm-large-v5.1`) | 22/22 câu qua bộ kiểm tra số, trong đó 2 câu phải viết lại một lần; 5 đến 24 giây, thường khoảng 10 giây |
+
+Khác với tài liệu mẫu của VNPT, đã xử lý trong code:
+
+- Cổng thi cấp token-id và token-key **riêng cho từng dịch vụ**; SmartVoice có hai bộ, app dùng bộ **Speech to Text**. Access token dùng chung và đổi mỗi lần đăng nhập cổng.
+- `hoa-don-gtgt` có thể dính dòng bên dưới vào ô tiền, nên chỉ lấy số đầu tiên. Dòng hàng nằm trong `details.rows[].cells[]`.
+- `hoa-don-gtgt` để trống số hóa đơn và tiền thuế trên mẫu này: `read_invoice()` đọc thêm `ocr/scan` để bù, tốn **thêm một trang**.
+- `scan-table` trả bảng dạng `html`.
+- SmartBot trả lời khoảng 10 giây khi đầu vào dưới 12.000 ký tự, nhưng quá 75 giây ở 20.000 ký tự, nên `for_model()` chỉ gửi phần mỗi nhiệm vụ cần. Bộ kiểm tra số vẫn so với dữ liệu đầy đủ.
+- SmartVoice không trả dấu chấm câu, và `confidence` có thể là số âm (điểm log), nên app tự tách ý và không hiển thị số đó.
+
+Khi VNPT hoặc khóa bị lỗi (`VNPTError.is_outage`), chủ DN không mất lượt xác thực và vẫn gửi được giấy tờ; RM xác thực trực tiếp rồi mới ghi nhận đồng ý.
 
 ## Đã gắn vào app ở đâu
 

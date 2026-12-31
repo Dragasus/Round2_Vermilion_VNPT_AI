@@ -45,6 +45,11 @@ class VNPTError(RuntimeError):
     def is_auth(self) -> bool:
         return self.http_status == 401 or (self.code or "").startswith("IDG-00000401")
 
+    @property
+    def is_outage(self) -> bool:
+        """The service or our keys failed, not the file: a new photo would not help."""
+        return self.retryable or self.is_auth or self.code == "IDG-00000404"
+
 
 def new_token() -> str:
     """The body field "token": any string, used by VNPT to trace logs."""
@@ -83,19 +88,30 @@ def error_from(service: str, path: str, status: int | None, body: Any) -> VNPTEr
     return VNPTError(service, path, status, None, "response was not JSON")
 
 
+async def together(*calls):
+    """Run calls at the same time. All of them finish before the first error is raised, so none is left running on a closed client."""
+    got = await asyncio.gather(*calls, return_exceptions=True)
+    for x in got:
+        if isinstance(x, BaseException):
+            raise x
+    return got
+
+
 class IDGClient:
     """Base client. Subclasses set `service` to one of config.SERVICES."""
 
     service = ""
 
     def __init__(self, creds: Creds | None = None, *, base_url: str | None = None, http: httpx.AsyncClient | None = None,
-                 timeout: float = 70.0, max_retries: int = 2, mac_address: str = "VERMILION-API"):
+                 timeout: float = 70.0, max_retries: int = 2, budget: float = 75.0, mac_address: str = "VERMILION-API"):
         self.creds = creds or load_creds(self.service)
         self.base_url = (base_url or idg_base_url()).rstrip("/")
         self._http = http
         self._own_http = http is None
         self.timeout = timeout
         self.max_retries = max_retries
+        self.deadline = time.monotonic() + budget  # for all calls of this client: the frontend stops waiting at 90 s
+        self._login_lock = asyncio.Lock()
         self.mac_address = mac_address
         self._access_token = self.creds.access_token
         self._token_expiry = float("inf") if self._access_token else 0.0
@@ -139,8 +155,9 @@ class IDGClient:
         self._token_expiry = time.time() + max(ttl - 60, 30)
 
     async def _auth_headers(self) -> dict[str, str]:
-        if not self._access_token or time.time() >= self._token_expiry:
-            await self._login()
+        async with self._login_lock:  # calls made together share one login
+            if not self._access_token or time.time() >= self._token_expiry:
+                await self._login()
         return {"Authorization": bearer(self._access_token), "Token-id": self.creds.token_id, "Token-key": self.creds.token_key}
 
     # -- requests ----------------------------------------------------------
@@ -154,7 +171,8 @@ class IDGClient:
             if json is not None:
                 headers["Content-Type"] = "application/json"
             try:
-                resp = await self.http.request(method, url, headers=headers, json=json, files=files, data=data, timeout=self.timeout)
+                resp = await self.http.request(method, url, headers=headers, json=json, files=files, data=data,
+                                               timeout=max(5.0, min(self.timeout, self.deadline - time.monotonic())))
             except (httpx.TimeoutException, httpx.TransportError) as e:
                 err = VNPTError(self.service, path, None, None, type(e).__name__)
             else:
@@ -169,7 +187,7 @@ class IDGClient:
                 relogged = True
                 self._token_expiry = 0.0  # fetch a new token and try once more
                 continue
-            if not err.retryable or attempt >= self.max_retries:
+            if not err.retryable or attempt >= self.max_retries or time.monotonic() + min(2 ** (attempt + 1), 8) >= self.deadline:
                 log.warning("VNPT call failed: %s", err)  # holds codes only, no keys
                 raise err
             attempt += 1

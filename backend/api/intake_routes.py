@@ -33,6 +33,8 @@ def _vi(e):
     """What went wrong, for the owner: plain Vietnamese, no service name or key."""
     if isinstance(e, MissingCredentials):
         return "Hệ thống đọc giấy tờ đang tạm dừng. Bạn thử lại sau, hoặc mang giấy tờ tới ngân hàng."
+    if VR.outage(e):
+        return "Hệ thống của ngân hàng đang bận, không phải do ảnh hay tệp của bạn. Bạn thử lại sau ít phút, hoặc làm tiếp các bước còn lại."
     if isinstance(e, VNPTError):
         return "Chưa đọc được tệp này. Bạn chụp lại rõ hơn, đủ bốn góc, không lóa, rồi gửi lại."
     s = str(e)
@@ -104,8 +106,10 @@ def register(app, *, page_model, case_or_404, result_for, back, current_rm):
             try:
                 VR.check_owner(sme_id)
             except VR.READ_ERRORS as e:
+                if VR.outage(e):  # not the owner's fault: the try is given back, and papers can be sent meanwhile
+                    IN.update(sme_id, checks=link["checks"], id_down=True)
                 return _page(sme_id, audit.get_state(sme_id)["intake"], _vi(e), "xac-thuc", 422)
-        elif not audit.get_state(sme_id).get("ekyc") and link["checks"] < IN.MAX_CHECKS and VR.vnpt_status()["services"]["ekyc"]:
+        elif not audit.get_state(sme_id).get("ekyc") and not link.get("id_down") and link["checks"] < IN.MAX_CHECKS and VR.vnpt_status()["services"]["ekyc"]:
             return _page(sme_id, link, "Bạn xác thực người đại diện ở bước 2 trước.", "xac-thuc", 409)
         elif step == "giay-to":
             if len(link["papers"]) >= IN.MAX_PAPERS:

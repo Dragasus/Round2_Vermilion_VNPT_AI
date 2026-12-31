@@ -20,9 +20,11 @@ def parse_vnd(text: Any) -> float | None:
         return None
     if isinstance(text, (int, float)):
         return float(text)
-    s = re.sub(r"[^\d.,\-]", "", str(text))
-    if not re.search(r"\d", s):
+    # only the first number: SmartReader can glue the next line of the page to a value ("1.307.928.600 đ ... v1")
+    m = re.search(r"-?\s*(?:\d{1,3}(?: \d{3})+(?![\d.,])|\d[\d.,]*)", str(text))
+    if not m:
         return None
+    s = re.sub(r"\s", "", m.group()).rstrip(".,")
     neg = s.startswith("-")
     s = s.lstrip("-")
     if "." in s and "," in s:
@@ -67,6 +69,59 @@ def field_value(v: Any) -> tuple[Any, float | None]:
     return v, None
 
 
+def text_lines(fields: dict[str, Any]) -> list[tuple[str, float | None]]:
+    """[(line, confidence)] of a scan answer: fields["lines"] is a list of blocks, each with its lines in `cells`."""
+    out = []
+    for block in fields.get("lines") or []:
+        for c in (block.get("cells") or [block]) if isinstance(block, dict) else [block]:
+            text, conf = field_value(c)
+            if isinstance(text, str) and text.strip():
+                out.append((text.strip(), conf))
+    return out
+
+
+_MONEY = r"(\d{1,3}(?:[.,]\d{3})+|\d+)"
+ON_PAPER = {  # field of the invoice endpoint -> how the same value is printed on the paper
+    "invoice_number": r"(?<!\w)Số(?:\s+hóa\s+đơn)?(?:\s*\(No\.?\))?\s*:\s*(\d{1,8})(?!\d)",
+    "serial": r"(?<!\w)Ký\s+hiệu(?:\s*\([^)]*\))?\s*:\s*(\w{5,8})(?!\w)",
+    "total_tax_amount": r"Tiền\s+thuế[^:\d]*:\s*" + _MONEY,
+    "general_tax_rates": r"Thuế\s+suất[^:\d]*:?\s*(\d{1,2})\s*%",
+    "seller_name": r"^(?:Đơn\s+vị\s+bán\s+hàng|(?:Tên\s+)?người\s+bán)[^:]*:\s*(.+)",
+    "buyer_name": r"^(?:Tên\s+)?người\s+mua(?:\s+hàng)?(?:\s*\([^)]*\))?\s*:\s*(.+)",
+}
+NEEDED = ("invoice_number", "total_tax_amount")  # worth a second reading when the invoice endpoint leaves them empty
+
+
+def is_empty(v: Any) -> bool:
+    return not str(field_value(v)[0] or "").strip()
+
+
+def fill_from_text(fields: dict[str, Any], lines: list[tuple[str, float | None]]) -> dict[str, Any]:
+    """Fields the invoice endpoint left empty, taken from the plain text of the same page. A value already read is never replaced."""
+    out = dict(fields)
+    for k, pattern in ON_PAPER.items():
+        if not is_empty(out.get(k)) and not (k == "general_tax_rates" and parse_vnd(field_value(out[k])[0]) is None):
+            continue
+        if k == "buyer_name" and not is_empty(out.get("buyer_company_name")):
+            continue
+        for text, conf in lines:
+            m = re.search(pattern, text, re.I)
+            if m:
+                out[k] = {"text": m.group(1).strip(), "confidence_score": conf}
+                break
+    return out
+
+
+def _table_rows(d: dict) -> list[dict[str, Any]]:
+    """The item table with details=true: rows[].cells[], each cell with its column's `name`."""
+    rows = []
+    for r in d.get("rows") or []:
+        cells = {c.get("name"): c.get("text") for c in (r.get("cells") or []) if isinstance(c, dict)} if isinstance(r, dict) else {}
+        if cells:
+            rows.append(cells)
+    return rows
+
+
 def invoice_to_record(fields: dict[str, Any]) -> dict[str, Any]:
     """Map a SmartReader VAT invoice (hoa-don-gtgt) to one receivable/payable row plus its lines."""
     vals, confs = {}, {}
@@ -84,6 +139,9 @@ def invoice_to_record(fields: dict[str, Any]) -> dict[str, Any]:
             v = v.get("text") or []
         return v if isinstance(v, list) else [v]
 
+    table = _table_rows(d)
+    if table:
+        d = {k: [r.get(k) for r in table] for k in ("Description", "Unit", "Quantity", "Unit_price", "amount")}
     names, units, qty, price, amount = col("Description"), col("Unit"), col("Quantity"), col("Unit_price"), col("amount")
     lines = []
     for i in range(max(len(names), len(amount))):
@@ -124,4 +182,7 @@ def invoice_to_record(fields: dict[str, Any]) -> dict[str, Any]:
         rec["sum_check_ok"] = abs(sum(l["amount"] for l in lines) - subtotal) <= max(1.0, 0.005 * subtotal)
         if not rec["sum_check_ok"]:
             rec["needs_review"].append("lines_do_not_add_up")
+    if None not in (subtotal, vat, total) and abs(subtotal + vat - total) > max(1.0, 0.005 * total):
+        rec["sum_check_ok"] = False  # a digit too many or too few in the total shows here
+        rec["needs_review"].append("total_does_not_add_up")
     return rec

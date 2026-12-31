@@ -75,7 +75,7 @@ def test_ekyc_does_not_record_consent(client, mock):
 
 # ---------------------------------------------------------------- SmartReader: an invoice matched against the ledger
 def test_invoice_is_read_and_matched_to_the_receivable(agreed, mock):
-    truth = {d["file"]: d for d in json.loads((DOCS / "ground_truth.json").read_text())}["demo_SYN-SME-0040_1.pdf"]
+    truth = {d["file"]: d for d in json.loads((DOCS / "ground_truth.json").read_text(encoding="utf-8"))}["demo_SYN-SME-0040_1.pdf"]
     pdf = (DOCS / "demo_SYN-SME-0040_1.pdf").read_bytes()
     r = agreed.post("/case/SYN-SME-0040/document", data={"file": (io.BytesIO(pdf), "demo_SYN-SME-0040_1.pdf", "application/pdf")},
                     content_type="multipart/form-data")

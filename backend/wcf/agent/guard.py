@@ -3,7 +3,8 @@
 1. Implied approval: patterns stating or implying approval or disbursement. Negated or conditional
    clauses ("not yet approved", "once the bank has appraised it") are allowed.
 2. Traceability: every figure (money, %, days, weeks, dates) in the answer must appear in
-   the CONTEXT block, which contains only engine-computed values.
+   the CONTEXT block, which contains only engine-computed values. Figures written the Vietnamese way
+   ("2,37 tỷ đồng", "2.365.000.000 đồng", "ngày 5 tháng 1") are read first into the English form.
 3. Labels: a traced figure must also carry the right name ("actual shortfall" may not be
    followed by the total need).
 4. Privacy: no company name, tax code or account number.
@@ -63,13 +64,53 @@ CLAUSE = re.compile(r"[.,;:!?\n]|\s(?:but|and|so|because|therefore|while|nên|nh
 
 # label -> context keys whose figures may follow it
 LABELS = [
-    (r"actual shortfall", ("factual_deficit",)),
+    (r"(?:actual shortfall|(?:mức |số tiền )?thiếu(?: hụt)? thực tế)", ("factual_deficit",)),
     (r"(?:total |financing |funding )?need(?: \(incl(?:uding|\.)? (?:the )?(?:safety )?buffer\)| incl(?:uding|\.)? (?:the )?(?:safety )?buffer)?", ("need", "need_13w", "need_with_risk", "gap_financed")),
-    (r"safety buffer", ("buffer",)),
-    (r"lowest balance", ("min_balance", "after_min", "gap_min_after")),
-    (r"available cash", ("cash_available",)),
+    (r"nhu cầu (?:vốn|vay)", ("need", "need_13w", "need_with_risk", "gap_financed")),
+    (r"(?:safety buffer|đệm an toàn)", ("buffer",)),
+    (r"(?:lowest balance|số dư thấp nhất)", ("min_balance", "after_min", "gap_min_after")),
+    (r"(?:available cash|tiền sẵn có)", ("cash_available",)),
 ]
-LINK = re.compile(r"^\s*(?:\([^)]{0,40}\)\s*)?(?:of|is|at|around|about|approximately|estimated at|stands at|:|=|–|-)?\s*(?:about\s+|around\s+|approximately\s+|roughly\s+)?$", re.I)
+LINK = re.compile(r"^\s*(?:\([^)]{0,40}\)\s*)?(?:of|is|at|around|about|approximately|estimated at|stands at|là|ở mức|:|=|–|-)?\s*(?:about\s+|around\s+|approximately\s+|roughly\s+|khoảng\s+|gần\s+)?$", re.I)
+
+
+# Vietnamese writing -> the English form the checks below read. SmartBot and the RM both write Vietnamese: "2,37 tỷ đồng",
+# "2.365.000.000 đồng", "9,4%/năm", "ngày 5 tháng 1 năm 2027". Without this "9,99 tỷ" would read as a bare 9 and pass.
+VN_UNIT = {"tỷ": "bn", "tỉ": "bn", "triệu": "m", "tr": "m", "nghìn": "k", "ngàn": "k", "đồng": "VND", "đ": "VND", "vnđ": "VND",
+           "ngày": "days", "tuần": "weeks", "tháng": "months", "lần": "times", "điểm": "points", "%": "%"}
+VN_DATE = re.compile(r"(?<!tuần )(?<![\d.,/])(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?(?!\d|[.,/]\d|\s*lần)", re.I)
+VN_SPLIT = re.compile(r"(?<![\d.,])(\d+)\s*(?:tỷ|tỉ)\s+(\d{1,3})\s*(?:triệu|tr)\b", re.I)  # 2 tỷ 365 triệu
+VN_HALF = re.compile(r"(?<![\d.,])(\d+)\s*(tỷ|tỉ|triệu)\s+rưỡi\b", re.I)
+VN_NUM = re.compile(r"(?:\b(âm)\s+)?(?<![\w.,/])(\d+(?:[.,]\d+)*)\s*(tỷ|tỉ|triệu|tr|nghìn|ngàn|đồng|vnđ|đ|ngày|tuần|tháng|lần|điểm|%)(?!\w)(?:\s*(?:đồng|vnđ|đ)(?!\w))?", re.I)
+VN_LONG = re.compile(r"(?<![\w.,/])\d{1,3}(?:\.\d{3}){2,}(?![\d])")  # 2.365.000.000 without a unit
+VN_WORDS = re.compile(r"\b(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|mốt|lăm|trăm)\s+(?:tỷ|tỉ|triệu)\b", re.I)
+
+
+def _vn_number(tok, unit):
+    """'2,37' -> '2.37'; '2.365.000' -> '2365000'. One group of three digits: a decimal before tỷ (2,365 tỷ), thousands before
+    the other units (2.365 triệu, 111.000 đồng)."""
+    marks = re.findall(r"[.,]", tok)
+    if not marks:
+        return tok
+    if len(set(marks)) == 2:  # both used: the last one is the decimal mark
+        dec = marks[-1]
+        return tok.replace("," if dec == "." else ".", "").replace(dec, ".")
+    parts = re.split(r"[.,]", tok)
+    if len(marks) > 1 or (len(parts[1]) == 3 and unit in ("m", "k", "VND")):
+        return "".join(parts)
+    return ".".join(parts)
+
+
+def english(text):
+    """Text with its Vietnamese figures and dates written the English way; English text is unchanged."""
+    def num(m):
+        unit = VN_UNIT[m.group(3).lower()]
+        return f"{'-' if m.group(1) else ''}{_vn_number(m.group(2), unit)}{'' if unit == '%' else ' '}{unit}"
+    t = VN_DATE.sub(lambda m: f"{m.group(1)}/{m.group(2)}" + (f"/{m.group(3)}" if m.group(3) else ""), text)
+    t = VN_SPLIT.sub(lambda m: f"{int(m.group(1)) + int(m.group(2)) / 1000:.3f} bn", t)
+    t = VN_HALF.sub(lambda m: f"{m.group(1)}.5 {VN_UNIT[m.group(2).lower()]}", t)
+    t = VN_NUM.sub(num, t)
+    return VN_LONG.sub(lambda m: m.group(0).replace(".", ",") + " VND", t)
 
 
 def _parse(sign, tok, unit):
@@ -200,6 +241,9 @@ def check(text, ctx, case=None):
     text = clean(raw)
     issues = ["Hidden characters in the text"] if text != unicodedata.normalize("NFC", raw) else []
     issues += [f"Banned wording (implies approval or disbursement): '{p}'" for p in approval_claims(text.replace(DISCLAIMER, ""))]
+    if VN_WORDS.search(text):
+        issues.append("Amount written in words: use digits so it can be checked")
+    text = english(text)
     allowed, dates = _context_numbers(ctx)
     for d, m, y in DATE.findall(text):
         if (int(d), int(m)) not in dates:

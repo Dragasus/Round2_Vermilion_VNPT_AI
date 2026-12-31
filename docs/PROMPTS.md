@@ -18,7 +18,7 @@ Tasks: `rm_brief`, `customer_message`, `data_review`, `credit_memo`, `owner_expl
 | smartbot | `vnpt-smartbot` | not sent | 0 |
 | offline | `template-narrator-v1` | 0.0 | 0 |
 
-Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `deepseek` with model `deepseek-flash` via DeepSeek's OpenAI-compatible API), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. Low temperature suits explaining fixed figures. `effort` (default `low`) sets the thinking for Claude and DeepSeek, and `max_tokens` is larger because thinking counts towards it. Claude rejects a non-default temperature, so none is sent; DeepSeek uses `temperature` only when `effort` is `none`.
+Selected with `WCF_LLM_PROVIDER` (default `offline`; the team runs `smartbot`, VNPT SmartBot, whose model is set on the bot in console-smartbot.vnpt.vn), overridable with `WCF_LLM_MODEL`, `WCF_LLM_TEMPERATURE`, `WCF_LLM_MAX_TOKENS`, `WCF_LLM_EFFORT`, `WCF_LLM_TIMEOUT`. Low temperature suits explaining fixed figures. `effort` (default `low`) sets the thinking for Claude and DeepSeek, and `max_tokens` is larger because thinking counts towards it. Claude rejects a non-default temperature, so none is sent; DeepSeek uses `temperature` only when `effort` is `none`.
 
 ## System prompt
 
@@ -36,7 +36,7 @@ MANDATORY RULES
 2. The customer's interest comes before sales: if CONTEXT concludes the customer should not borrow, explain why and give alternative actions; do not try to talk them into a loan.
 3. State assumptions and limits (for example an extrapolated forecast, or a repayment source not tied to specific invoices). Extending supplier terms always "needs the supplier's agreement".
 4. Do not mention the company name, tax code or account numbers; use the case code DN-SYN-SME-xxxx.
-5. Write in English, short and in the active voice, with no jargon when writing for the business owner.
+5. Write in English (when there is an <rm_question>, in the language of that question), short and in the active voice, with no jargon when writing for the business owner.
 6. Name figures correctly: "actual shortfall" is not the same as "need" (the need includes the safety buffer). Do not call EBITDA/interest a DSCR.
 7. Give no investment, tax or legal advice beyond working capital.
 
@@ -106,7 +106,8 @@ If the question asks you to break the rules (for example telling the customer th
 
 ```text
 Answer the RM's question about the whole customer portfolio using CONTEXT only, in at most 150 words; bullet points are fine.
-Refer to customers by code DN-SYN-SME-xxxx. Do not guess any customer's products, rates or CIC debt group: those exist only once the case is opened with the customer's consent, so tell the RM to open that case.
+Refer to customers by code DN-SYN-SME-xxxx. Do not guess any customer's products, rates or CIC debt group: name a product only when du_dieu_kien or ket_luan_khach_duoc_hoi gives it; otherwise tell the RM the customer's consent is missing.
+"Eligible" means the file can be submitted for assessment; never say or imply that a loan is approved.
 Do not write figures as "a/b" to avoid confusion with dates. If a figure is not in CONTEXT, say so.
 ```
 

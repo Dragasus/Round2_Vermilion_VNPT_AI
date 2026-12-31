@@ -6,7 +6,7 @@ from . import debt as DEBT
 from .analyze import analyze
 from .data import repo as default_repo
 from . import evidence as EV
-from .evaluate import evaluate_products, non_credit_options, timing
+from .evaluate import evaluate_products, non_credit_options, open_bills, timing
 from .forecast import cash_position, clean_stress, stress_forecast, week_dates
 from .params import P, eval_date
 from .planner import build_plan
@@ -111,7 +111,7 @@ def run_case(sme_id, scenario=None, repo=None, extras=True, level=None):
         scenario, given = {**scenario, "stress": stress}, {**given, "stress": stress}
     pos = cash_position(case, fc, scenario)
     base_pos = cash_position(case, fc) if scenario.get("moves") else pos
-    tm = timing(case, pos, as_of, base_pos)
+    tm = timing(case, pos, as_of, base_pos, open_bills(repo, case.sme_id))
     analysis = analyze(repo, case, tb, pos, tm["needed_by"])
     ask_orders = EV.needs_orders(case, level, facts)
     if level == "account":

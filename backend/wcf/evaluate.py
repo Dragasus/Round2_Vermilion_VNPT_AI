@@ -50,10 +50,33 @@ def _date(x):
     return date.fromisoformat(s[:10]) if s not in ("", "nan", "None", "NaT") else None
 
 
-def timing(case, pos, as_of=None, base_pos=None):
+def open_bills(repo, sme_id):
+    """[(id, due date, amount)] of the unpaid supplier bills on file."""
+    ap = repo.rows("accounts_payable", sme_id)
+    ap = ap[ap.con_lai_vnd > 0]
+    return [(str(r.bill_id), _date(r.han_thanh_toan), float(r.con_lai_vnd)) for r in ap.itertuples()]
+
+
+def _short_on(pos, week, bills):
+    """The day the money runs out inside a week: bills paid in date order from the week's opening balance."""
+    s, e = week_dates(week)
+    moved = {str(m.get("item")): _date(m.get("to_date")) for m in pos["scenario_applied"] if m["direction"] == "outflow" and m.get("to_date")}
+    amount = {str(m.get("item")): m["amount"] for m in pos["scenario_applied"]}
+    due = [(d, amount[i]) for i, d in moved.items()] + [(d, a) for i, d, a in bills if i not in moved]
+    due = sorted((d, a) for d, a in due if d and s <= d <= e)
+    left = pos["weeks"][week - 1]["B_open"]
+    for d, a in due:
+        left -= a
+        if left < 0:
+            return d
+    return due[0][0] if due else s
+
+
+def timing(case, pos, as_of=None, base_pos=None, bills=()):
     """When is the money needed and how many days are available?
 
     as_of    - the day the RM opens the file (default: the dataset's evaluation date).
+    bills    - open_bills(): a bill nobody moved can still fall due before the one that was
     base_pos - forecast without the what-if scenario. When a scenario moves the shortage, the
                date needed moves with it instead of staying on the original payment date.
     """
@@ -69,10 +92,7 @@ def timing(case, pos, as_of=None, base_pos=None):
         if first is None:
             needed_by, basis = None, None
         elif first > week_of(critical):
-            s, e = week_dates(first)
-            moved = [_date(m.get("to_date")) for m in pos["scenario_applied"] if m["direction"] == "outflow" and m.get("to_date")]
-            inside = [d for d in moved if d and s <= d <= e]
-            needed_by = min(inside) if inside else s
+            needed_by = _short_on(pos, first, bills)
             basis = f"what-if scenario moves the shortfall to week {first}"
         elif first_start < critical:
             needed_by, basis = first_start, f"what-if scenario brings the shortfall forward to week {first}"

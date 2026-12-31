@@ -36,15 +36,17 @@ def _wk(k):
 def _big_bill(r):
     """The supplier bill that drives the gap: the plan's linked bill, else the largest bill due before the low point."""
     pos, an = r["forecast"], r["analysis"]
+    moved = {m.get("item"): m["to_date"] for m in pos["scenario_applied"] or [] if m["direction"] == "outflow" and m.get("to_date")}
+    bills = [{**i, "han": moved.get(i["id"], i["han"])} for i in an["payables"]["items"]]  # a bill the supplier agreed to wait for: its new date
     plan = r["recommendation"]["plan"] or {}
     lb = plan.get("linked_bill")
     if lb:
-        item = next((i for i in an["payables"]["items"] if i["id"] == lb["id"]), None)
+        item = next((i for i in bills if i["id"] == lb["id"]), None)
         if item:
             return item
     end = str(pos["weeks"][pos["min_week"] - 1]["end"])[:10]
     out = sum(w["chi"] for w in pos["weeks"][:pos["min_week"]])
-    cands = [i for i in an["payables"]["items"] if str(i["han"])[:10] <= end]
+    cands = [i for i in bills if str(i["han"])[:10] <= end]
     big = max(cands, key=lambda i: i["con_lai"], default=None)
     return big if big and big["con_lai"] >= 0.2 * out else None
 

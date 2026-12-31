@@ -15,6 +15,10 @@ os.environ.pop("WCF_ACCESS_CODE", None)
 os.environ.pop("BACKEND_URL", None)  # the frontend runs the backend in the same process (tests/stack.py)
 os.environ.pop("BACKEND_SERVICE_TOKEN", None)
 os.environ["VNPT_MODE"] = "live"  # not removed: wcf loads backend/.env on import and would put its own value back
+for _s in ("VNPT", "EKYC", "SMARTREADER", "SMARTVOICE", "SMARTBOT"):  # empty, not removed (same reason): no test can use, or print, a real key
+    for _k in ("TOKEN_ID", "TOKEN_KEY", "ACCESS_TOKEN", "USERNAME", "PASSWORD"):
+        os.environ[f"{_s}_{_k}"] = ""
+os.environ["SMARTBOT_BOT_ID"] = ""
 
 
 def pytest_configure(config):

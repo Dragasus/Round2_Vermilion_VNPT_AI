@@ -26,7 +26,7 @@ def _transcript(obj: dict) -> Transcript:
         alts = r.get("alternatives") or []
         if alts:
             parts.append(str(alts[0].get("transcript", "")).strip())
-            if alts[0].get("confidence") is not None:
+            if 0 <= float(alts[0].get("confidence") or -1) <= 1:  # the live service can give a log score (-1.59): not a share, so left out
                 confs.append(float(alts[0]["confidence"]))
     dur = obj.get("audio_duration")
     return Transcript(text=" ".join(p for p in parts if p), confidence=(sum(confs) / len(confs)) if confs else None,
@@ -45,6 +45,7 @@ class SmartVoice(IDGClient):
 
     async def transcribe_long(self, audio: FileLike, *, poll_every: float = 3.0, timeout: float = 600.0) -> Transcript:
         """Async STT: first call sends the file; later calls send only the same clientSession until status OK."""
+        self.deadline = time.monotonic() + timeout + self.timeout  # a long job: not bound by the page's waiting time
         name, content = read_file(audio)
         session = new_client_session("VERMILION_VOICE")
         path = "/stt-service/v1/grpc/async/standard"

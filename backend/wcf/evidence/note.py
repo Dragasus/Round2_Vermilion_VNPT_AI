@@ -27,11 +27,25 @@ def _date(m):
         return None
 
 
+TOLD = rf"{BUYER}\s+(?:nói|bảo|báo|kể|cho biết|says?|said)\s+(?:rằng\s+|là\s+|that\s+)?(?=(?:the\s+)?(?:{SUPPLIER}|{BUYER}))"  # "khách nói nhà cung cấp ...": the supplier's date
+
+
+def _clauses(sentence):
+    """Speech comes back without full stops: a new clause starts at a party's name once the one before has a party, a payment and a date."""
+    start = 0
+    for m in re.finditer(rf"{SUPPLIER}|{BUYER}", sentence, re.I):
+        before = sentence[start:m.start()].lower()
+        if re.search(rf"{SUPPLIER}|{BUYER}", before) and re.search(PAY, before) and (re.search(DATE, before) or re.search(DAYS, before)):
+            yield sentence[start:m.start()]
+            start = m.start()
+    yield sentence[start:]
+
+
 def parse(text):
     """[{"side", "days" or "date", "hint", "quote"}] from the note."""
     out = []
-    for s in re.split(r"(?<!\d)[.;\n!?]+|[.;\n!?]+(?!\d)", text or ""):
-        t = s.strip().lower()
+    for s in (c for x in re.split(r"(?<!\d)[.;\n!?]+|[.;\n!?]+(?!\d)", text or "") for c in _clauses(x)):
+        t = re.sub(TOLD, "", s.strip().lower())
         sup, buy = re.search(SUPPLIER, t), re.search(BUYER, t)
         if not (sup or buy) or not re.search(PAY, t):
             continue

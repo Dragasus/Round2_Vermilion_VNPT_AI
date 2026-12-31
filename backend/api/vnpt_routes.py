@@ -115,6 +115,11 @@ def _mask_id(x):
     return (s[:3] + "*" * max(0, len(s) - 6) + s[-3:]) if len(s) > 6 else ("*" * len(s) if s else None)
 
 
+def outage(e):
+    """True when the service or its keys failed, not the file that was sent."""
+    return isinstance(e, MissingCredentials) or (isinstance(e, VNPTError) and e.is_outage)
+
+
 def _error(e):
     """What the RM reads when a VNPT call fails: the service, the code, what to do. Never a key."""
     if isinstance(e, MissingCredentials):
@@ -122,6 +127,8 @@ def _error(e):
     if isinstance(e, VNPTError):
         if e.is_auth:
             return f"VNPT {e.service} refused the keys or the quota is used up ({e.code or e.http_status}). Ask the admin to renew the access token."
+        if e.is_outage:
+            return f"VNPT {e.service} is not answering ({e.code or e.http_status or 'no response'}). Nothing changed on the case. Try again in a few minutes."
         return f"VNPT {e.service} could not read this file ({e.code or e.http_status}). Try a sharper photo or a PDF."
     return str(e)
 
@@ -175,6 +182,12 @@ def _representative(fields):
     for path, v in walk(fields):
         p = path.lower()
         if "dai_dien" in p and ("ten" in p.rsplit(".", 1)[-1] or "name" in p) and isinstance(v, str) and v.strip():
+            return v.strip()
+    below = False  # the page's own lines: the first "Họ và tên" after the heading "Người đại diện theo pháp luật"
+    for line in fields.get("text_lines") or []:
+        below = below or "nguoi dai dien" in STMT.plain(line)
+        k, _, v = line.partition(":")
+        if below and v.strip() and "ho va ten" in STMT.plain(k):
             return v.strip()
     return None
 
@@ -234,7 +247,7 @@ def check_owner(sme_id):
             chk = {k: getattr(r, k) for k in ("passed", "name", "id_number", "card_type", "card_is_real", "face_is_live", "face_match", "face_prob", "warnings")}
             if reg:
                 hkd = repo().case(sme_id).loai_hinh == HOUSEHOLD
-                rep = _representative(_call(SmartReader, "household_registration" if hkd else "business_registration", reg).fields)
+                rep = _representative(_call(SmartReader, "read_registration", reg, household=hkd).fields)
     except (ValueError, MissingCredentials, VNPTError) as e:
         audit.log("ekyc_failed", sme_id, {"why": type(e).__name__})
         raise
@@ -258,7 +271,7 @@ def read_paper(sme_id, kind, due=None):
             fields = _mock_statement(name) if mode() == "mock" else _call(SmartReader, "scan_table", (name, data)).fields
             got = STMT.read(fields)
         else:
-            fields = _mock_invoice(name) if mode() == "mock" else _call(SmartReader, "vat_invoice", (name, data), details=True).fields
+            fields = _mock_invoice(name) if mode() == "mock" else _call(SmartReader, "read_invoice", (name, data)).fields
             rec = invoice_to_record(fields)
     except (ValueError, MissingCredentials, VNPTError) as e:
         audit.log("document_failed", sme_id, {"why": type(e).__name__})

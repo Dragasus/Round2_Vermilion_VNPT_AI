@@ -18,6 +18,7 @@ answer so that the output guard can check it before anyone sees it.
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -133,15 +134,16 @@ class SmartBot:
     async def ask(self, text: str, *, session_id: str | None = None, sender_id: str = "vermilion-rm", **kw: Any) -> BotReply:
         """Collects the whole streamed answer. Works whether chunks carry the full text so far or only the new part."""
         session_id = session_id or uuid.uuid4().hex
-        attempt = 0
+        attempt, start = 0, time.monotonic()
+        late = lambda: time.monotonic() - start > self.timeout / 3  # noqa: E731 - a slow failure is not tried again: the RM is waiting
         while True:
             try:
                 return await self._collect(text, session_id=session_id, sender_id=sender_id, **kw)
             except (httpx.TimeoutException, httpx.TransportError) as e:
-                if attempt >= self.max_retries:
+                if attempt >= self.max_retries or late():
                     raise VNPTError(self.service, "/v1/conversation", None, None, type(e).__name__) from e
             except VNPTError as e:
-                if not e.retryable or attempt >= self.max_retries:
+                if not e.retryable or attempt >= self.max_retries or late():
                     raise
             attempt += 1
 

@@ -6,6 +6,7 @@ listed for the RM. The reader accepts `rows` as lists or as cell objects; other 
 import re
 import unicodedata
 from datetime import timedelta
+from html.parser import HTMLParser
 
 from vnpt_ai.parsers import parse_vn_date, parse_vnd
 
@@ -26,9 +27,38 @@ def _cell(c):
     return "" if c is None else str(c)
 
 
+class _Html(HTMLParser):
+    """Rows of the tables in SmartReader's `html`. A cell over n columns takes n places, so the columns stay in line."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows, self.cell, self.span = [], None, 1
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.rows.append([])
+        elif tag in ("td", "th"):
+            n = str(dict(attrs).get("colspan") or "1")
+            self.cell, self.span = "", min(int(n), 20) if n.isdigit() and int(n) else 1
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell += data
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cell is not None and self.rows:
+            self.rows[-1] += [self.cell.strip()] + [""] * (self.span - 1)
+            self.cell = None
+
+
 def _tables(x):
-    """Every table in the answer: a list of rows, each a list of cells."""
+    """Every table in the answer: a list of rows, each a list of cells. The live service gives a table as `html`."""
     if isinstance(x, dict):
+        if "<table" in str(x.get("html") or ""):
+            p = _Html()
+            p.feed(x["html"])
+            yield p.rows
+            return
         rows = x.get("rows")
         if isinstance(rows, list) and rows and all(isinstance(r, (list, dict)) for r in rows):
             got = [r if isinstance(r, list) else (r.get("cells") or []) for r in rows]

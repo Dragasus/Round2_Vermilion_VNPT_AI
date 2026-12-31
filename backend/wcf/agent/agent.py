@@ -10,10 +10,11 @@ source: model             - the model's answer passed every check
 import hashlib
 import json
 import re
+import time
 
 from . import guard, narrator, portfolio, ratelimit
 from .. import pii
-from .context import build_context
+from .context import build_context, for_model
 from .llm import LLMError, complete, settings
 from .prompts import CONSTRAINT_PROMPT, DISCLAIMER, FEW_SHOT, FEW_SHOT_INJECTION, NOTE_PROMPT, SYSTEM_PROMPT, TASKS, wrap
 from .. import prefs as PR
@@ -21,15 +22,21 @@ from ..audit import ACTOR, log
 from ..evidence import note as NOTE
 from ..params import eval_date
 
+SECOND_TRY_WITHIN = 25.0  # seconds
 WITH_DISCLAIMER = ("customer_message", "rm_brief", "credit_memo", "owner_explain")
 
 
 def _user_prompt(task, ctx, question=None):
     """Instruction outside any tag; engine data in <context_json>; the RM's words in <rm_question> (added after masking in _generate)."""
-    body = f"TASK: {task}\nINSTRUCTIONS:\n{TASKS[task]['instruction']}\n\n{wrap('context_json', json.dumps(ctx, ensure_ascii=False))}"
+    body = f"TASK: {task}\nINSTRUCTIONS:\n{TASKS[task]['instruction']}\n\n{wrap('context_json', json.dumps(for_model(ctx, task), ensure_ascii=False))}"
     if question:
         body += "\n\n" + wrap("rm_question", question)
     return body
+
+
+def _answer_in(question):
+    """Said again after the question: with the rule only in the system prompt, SmartBot answered two of three Vietnamese questions in English."""
+    return "\n\nAnswer in Vietnamese." if re.search(r"[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]", question.lower()) else ""
 
 
 def _issues(task, text, ctx, case):
@@ -54,7 +61,7 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
     cfg = settings()
     mk = pii.Masker(sme_id)
     q_masked = mk.mask(question) if question else None
-    user = mk.mask(_user_prompt(task, ctx), patterns=False) + ("\n\n" + wrap("rm_question", q_masked) if q_masked else "")
+    user = mk.mask(_user_prompt(task, ctx), patterns=False) + ("\n\n" + wrap("rm_question", q_masked) + _answer_in(q_masked) if q_masked else "")
     messages = [{"role": "user", "content": FEW_SHOT["user"]}, {"role": "assistant", "content": FEW_SHOT["assistant"]},
                 {"role": "user", "content": FEW_SHOT_INJECTION["user"]}, {"role": "assistant", "content": FEW_SHOT_INJECTION["assistant"]},
                 {"role": "user", "content": user}]
@@ -63,7 +70,10 @@ def _generate(task, ctx, case, question, fallback, sme_id=None):
     if cfg["provider"] != "offline":
         limited = ratelimit.take(ACTOR.get())  # one reservation per question; the guard's retry is not counted again
     if cfg["provider"] != "offline" and not limited:
+        start = time.monotonic()
         for i in range(2):
+            if i and time.monotonic() - start > SECOND_TRY_WITHIN:
+                break  # the page stops waiting at 90 s: use the template instead of a second slow answer
             try:
                 answer = complete(SYSTEM_PROMPT, messages, cfg)
             except LLMError as e:

@@ -126,3 +126,37 @@ def build_context(result, case_meta=None):
         "yeu_cau_cua_khach": result.get("prefs_text") or [],
         "kich_ban_what_if": result.get("forecast", {}).get("scenario_applied") or None,
     }
+
+
+# What each task does not need. SmartBot answers in about 10 s up to 12,000 characters and not at all within 75 s at 20,000 (measured 31/12/2026).
+_OWNER = ("phuong_an_xep_hang", "san_pham_bi_loai", "phuong_an_ngan_hang", "data_checks", "gia_tri_giay_to", "moc_doi_san_pham", "tuan_chi_lon", "ly_do_quyet_dinh")
+NOT_NEEDED = {
+    "customer_message": _OWNER, "owner_explain": _OWNER + ("giay_to", "assumptions"),
+    "negotiation": _OWNER + ("giay_to", "canh_bao", "phuong_an_phi_tin_dung"),
+    "data_review": ("phuong_an_xep_hang", "san_pham_bi_loai", "phuong_an_phi_tin_dung", "gia_tri_giay_to", "ke_hoach_lap_lo_hong", "dam_phan_nha_cung_cap"),
+    "rm_brief": ("giay_to", "gia_tri_giay_to", "dam_phan_nha_cung_cap", "phuong_an_phi_tin_dung"),
+    "credit_memo": ("phuong_an_xep_hang", "san_pham_bi_loai", "dam_phan_nha_cung_cap", "gia_tri_giay_to", "ke_hoach_lap_lo_hong"),
+    "qa": ("gia_tri_giay_to",),
+}
+OWNER_FIGURES = ("factual_deficit", "need", "buffer_part", "needed_by", "days_available", "rec_amount", "uncovered", "rec_cost", "rec_repay_date", "min_balance",
+                 "monthly_operating_loss", "gap_cost", "gap_saving", "gap_financed", "ap_largest", "ar_overdue", "overdue_pull_forward")
+OPTION_EXTRAS = ("diem", "nguon_tra_no", "loai_nguon_tra_no", "ghi_chu_han_nop", "han_chuan_bi_giay_to", "giay_to_con_thieu", "khi_tien_ve_tre", "rui_ro")
+
+
+def _tidy(x):
+    """Without empty values."""
+    if isinstance(x, dict):
+        return {k: v for k, v in ((k, _tidy(v)) for k, v in x.items()) if v not in (None, "", [], {})}
+    return [_tidy(v) for v in x] if isinstance(x, list) else x
+
+
+def for_model(ctx, task):
+    """The part of CONTEXT one task needs, as sent to the model. The guard still checks the answer against the whole CONTEXT."""
+    out = {k: v for k, v in ctx.items() if k not in NOT_NEEDED.get(task, ())}
+    if isinstance(out.get("so_lieu"), dict):
+        keep = OWNER_FIGURES if NOT_NEEDED.get(task, ())[:len(_OWNER)] == _OWNER else out["so_lieu"]
+        out["so_lieu"] = {k: {n: v[n] for n in ("hien_thi", "nhan") if n in v} for k, v in out["so_lieu"].items() if k in keep and isinstance(v, dict)}
+    best = (out.get("phuong_an_de_xuat") or {}).get("ma")
+    if out.get("phuong_an_xep_hang"):  # the proposed option is given in full above; the others only to compare
+        out["phuong_an_xep_hang"] = [{k: v for k, v in o.items() if k not in OPTION_EXTRAS} for o in out["phuong_an_xep_hang"] if o.get("ma") != best][:3]
+    return _tidy(out)

@@ -23,7 +23,8 @@
           <label>{{ 'Pay on' if p.kind == 'payable' else 'Expected on' }}<input type="date" name="date" value="{{ p.date or '' }}" min="{{ ev.min }}" max="{{ date_max }}" required></label></div>
         <label class="chk"><input type="checkbox" name="extra" {% if p.extra %}checked{% endif %}> Comes on top of the usual {{ 'payments' if p.kind == 'payable' else 'receipts' }}{% if p.why %} <small class="muted">({{ p.why|lcap }})</small>{% endif %}</label>
         {% if p.season %}<label class="chk"><input type="checkbox" name="stock" {% if p.stock %}checked{% endif %}> Stock for Tet: expect its sales before Tet</label>{% endif %}
-        <small class="muted">{{ 'The customer gave this payment date: check it against the paper.' if p.date else 'The invoice does not state the payment date in a form the reader returns: take it from the paper or ask the customer.' }}{% if p.review %} Check these fields: {{ p.review|join(', ')|replace('_', ' ') }}.{% endif %}</small>
+        {% if 'total_does_not_add_up' in (p.review or []) %}<p class="err" role="alert">The amount before tax plus the tax does not equal the total that was read. Check the amount against the paper before you confirm.</p>{% endif %}
+        <small class="muted">{{ 'The customer gave this payment date: check it against the paper.' if p.date else 'The invoice does not state the payment date in a form the reader returns: take it from the paper or ask the customer.' }}{% if p.review and p.review != ['total_does_not_add_up'] %} Check these fields: {{ p.review|reject('equalto', 'total_does_not_add_up')|join(', ')|replace('_', ' ') }}.{% endif %}</small>
       {% elif p.kind == 'other_receipts' %}
         <p><b>Buyer receipts at another bank</b>, {{ p.first|d }} to {{ p.last|d }}, {{ p.lines }} lines of money in</p>
         <div class="pf"><label>Buyer receipts (VND)<input name="amount" inputmode="numeric" value="{{ '{:,.0f}'.format(p.amount) }}" required></label></div>

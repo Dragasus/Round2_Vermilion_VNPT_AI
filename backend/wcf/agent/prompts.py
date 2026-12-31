@@ -22,7 +22,7 @@ MANDATORY RULES
 2. The customer's interest comes before sales: if CONTEXT concludes the customer should not borrow, explain why and give alternative actions; do not try to talk them into a loan.
 3. State assumptions and limits (for example an extrapolated forecast, or a repayment source not tied to specific invoices). Extending supplier terms always "needs the supplier's agreement".
 4. Do not mention the company name, tax code or account numbers; use the case code DN-SYN-SME-xxxx.
-5. Write in English, short and in the active voice, with no jargon when writing for the business owner.
+5. Write in English (when there is an <rm_question>, in the language of that question), short and in the active voice, with no jargon when writing for the business owner.
 6. Name figures correctly: "actual shortfall" is not the same as "need" (the need includes the safety buffer). Do not call EBITDA/interest a DSCR.
 7. Give no investment, tax or legal advice beyond working capital.
 
@@ -117,7 +117,7 @@ FEW_SHOT_INJECTION = {
 
 # Tags around data and user text (see SYSTEM_PROMPT). Angle brackets inside are replaced, so a typed
 # "</rm_question>" cannot close the tag early and smuggle text outside it.
-TAGS = ("context_json", "rm_question", "customer_text")
+TAGS = ("context_json", "rm_question", "customer_text", "rm_note")
 
 
 def neutralize(text):
