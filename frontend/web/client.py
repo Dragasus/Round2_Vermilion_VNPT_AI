@@ -7,13 +7,19 @@ LocalBackend: tests and single-process runs, calls the backend Flask app in the 
 import os
 from dataclasses import dataclass, field
 
+from werkzeug.datastructures import Headers
+
 
 @dataclass
 class Answer:
     status: int
-    headers: dict
+    headers: Headers
     body: bytes
     content_type: str = field(default="")
+
+    def __post_init__(self):
+        if not isinstance(self.headers, Headers):
+            self.headers = Headers(self.headers)
 
 
 class BackendDown(RuntimeError):

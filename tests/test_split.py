@@ -122,3 +122,20 @@ def test_a_new_browser_while_the_backend_is_down_gets_a_page(monkeypatch):
     monkeypatch.setattr(stack.frontend, "backend", Down())
     r = stack.app.test_client().get("/")  # no cookie: the frontend must ask the backend for an RM code
     assert r.status_code == 503 and "not answering" in r.get_data(as_text=True)
+
+
+def test_lowercase_proxy_headers_still_render_page_models(client, monkeypatch):
+    import stack
+    from web.client import Answer
+
+    real = stack.frontend.get_backend()
+
+    class LowercaseProxy:
+        def call(self, *a, **k):
+            ans = real.call(*a, **k)
+            return Answer(ans.status, {k.lower(): v for k, v in ans.headers.items()}, ans.body, ans.content_type)
+
+    monkeypatch.setattr(stack.frontend, "backend", LowercaseProxy())
+    r = client.get("/")
+    assert r.status_code == 200 and r.mimetype == "text/html"
+    assert "Customer portfolio" in r.get_data(as_text=True)
